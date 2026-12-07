@@ -1,24 +1,41 @@
-# Compiled class file
+# Java
 *.class
-
-# Log file
-*.log
-
-# BlueJ files
-*.ctxt
-
-# Mobile Tools for Java (J2ME)
-.mtj.tmp/
-
-# Package Files #
 *.jar
 *.war
 *.nar
 *.ear
+*.ctxt
+.mtj.tmp/
+hs_err_pid*
+replay_pid*
+
+# Node.js / React
+node_modules/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.joblib
+
+# Build outputs
+target/
+
+# Environment and secrets
+.env
+
+# Logs
+*.log
+
+# IDE settings
+.idea/
+.vscode/
+
+# Project-specific generated data
+uploads/
+ml/data/
+
+# Archives
 *.zip
 *.tar.gz
 *.rar
-
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
-hs_err_pid*
-replay_pid*
