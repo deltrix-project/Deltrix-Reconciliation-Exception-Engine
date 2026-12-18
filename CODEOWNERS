@@ -1,0 +1,68 @@
+# Deltrix v3 CODEOWNERS — Branch & Gatekeeper Enforcement
+# Verify @handles match exact GitHub org usernames before enabling "Require review from Code Owners" on `main`.
+#
+# Org Branches:
+#   - main               (protected; weekend PRs only, Gatekeeper review required)
+#   - anant/ml           (Anant — Gatekeeper / ML frozen, no teammate edits)
+#   - karishma/database  (Karishma — Slice 1: DB, Flyway V1-V4, Auth & RBAC)
+#   - neha/backend       (Neha — Slice 2: CSV Ingestion, Matching & Insights)
+#   - yugal/frontend     (Yugal — Slice 3: Case Workflow, Carry-Over & React 18 UI)
+
+# Default Gatekeeper fallback for root & shared files
+*                                                           @anant
+
+# Governance, Contracts & Target Structure (Gatekeeper locked)
+/CODEOWNERS                                                 @anant
+/STRUCTURE.md                                               @anant
+/.github/                                                   @anant
+/docs/team-rebuild-pack/                                    @anant
+
+# Slice 4 — anant/ml (Frozen ML :8000, 20261213 artifacts, smoke harness — NO teammate edits)
+/ml/                                                        @anant
+/sample-data/                                               @anant
+/scripts/smoke-test.ps1                                     @anant
+
+# Slice 1 — karishma/database (Docker MySQL 3307:3306, Flyway V1-V4, SecurityConfig, Admin)
+/docker-compose.yml                                         @karishma @anant
+/.env.example                                               @karishma @anant
+/scripts/reset-db.ps1                                       @karishma @anant
+/backend/pom.xml                                            @karishma @anant
+/backend/mvnw                                               @karishma @anant
+/backend/mvnw.cmd                                           @karishma @anant
+/backend/.mvn/                                              @karishma @anant
+/backend/src/main/resources/                                @karishma @anant
+/backend/src/main/java/com/deltrix/BackendApplication.java  @karishma @anant
+/backend/src/main/java/com/deltrix/config/                  @karishma @anant
+/backend/src/main/java/com/deltrix/security/                @karishma @anant
+/backend/src/main/java/com/deltrix/common/                  @karishma @anant
+/backend/src/test/java/com/deltrix/BackendApplicationTests.java      @karishma @anant
+/backend/src/test/java/com/deltrix/DatabaseLayerIntegrationTest.java @karishma @anant
+/backend/src/test/java/com/deltrix/SecurityIntegrationTest.java      @karishma @anant
+
+# Slice 2 — neha/backend (Normalizer, ImportService, RuleMatcher, ReconciliationService, LiveMlClient)
+/backend/src/main/java/com/deltrix/imports/                 @neha @anant
+/backend/src/main/java/com/deltrix/matching/                @neha @anant
+/backend/src/main/java/com/deltrix/ml/                      @neha @anant
+/backend/src/test/java/com/deltrix/ImportIntegrationTest.java @neha @anant
+/backend/src/test/java/com/deltrix/MlIntegrationTest.java   @neha @anant
+/backend/src/test/java/com/deltrix/imports/                 @neha @anant
+/backend/src/test/java/com/deltrix/matching/                @neha @anant
+
+# Slice 3 — yugal/frontend (CaseService, CarryOverService & React 18 UI, USE_MOCK=false)
+/backend/src/main/java/com/deltrix/cases/                   @yugal @anant
+/backend/src/test/java/com/deltrix/ReconciliationAndCaseIntegrationTest.java @yugal @anant
+/frontend/                                                  @yugal @anant
+
+# Quarantined Paths — MUST NOT be re-added (Gatekeeper @anant blocks any restoration)
+/backend/starter/                                           @anant
+/frontend/starter/                                          @anant
+/docs/api.md                                                @anant
+/docs/decisions.md                                          @anant
+/docs/week1-tasks.md                                        @anant
+/backend/ASSUMPTIONS.md                                     @anant
+/frontend/ASSUMPTIONS.md                                    @anant
+/docs/figures/                                              @anant
+/docs/final-report-bundle/figures/                          @anant
+/docs/v3-verified/figures/                                  @anant
+/docs/final-report-bundle/qa/live_e2e_report.json           @anant
+/ml/artifacts/v3/*20261210*                                 @anant
