@@ -1,57 +1,119 @@
-# Deltrix v3 CODEOWNERS — Branch & Gatekeeper Enforcement
+# Deltrix v3 CODEOWNERS — 4-Way Vertical Cross-Stack Ownership & Gatekeeper Enforcement
 # Verify @handles match exact GitHub org usernames before enabling "Require review from Code Owners" on `main`.
 #
 # Org Branches:
 #   - main               (protected; weekend PRs only, Gatekeeper review required)
-#   - anant/ml           (Anant — Gatekeeper / ML frozen, no teammate edits)
-#   - karishma/database  (Karishma — Slice 1: DB, Flyway V1-V4, Auth & RBAC)
-#   - neha/backend       (Neha — Slice 2: CSV Ingestion, Matching & Insights)
-#   - yugal/frontend     (Yugal — Slice 3: Case Workflow, Carry-Over & React 18 UI)
+#   - anant/ml           (Anant — Settings, Insights, AI Bridge, Frozen ML & Gatekeeper on main)
+#   - karishma/database  (Karishma — Slice 1: Auth, Users, Clients & RBAC vertical)
+#   - neha/backend       (Neha — Slice 2: Ingestion & Reconciliation Core vertical)
+#   - yugal/frontend     (Yugal — Slice 3: Exceptions, Review & Carry-Over vertical)
 
 # Default Gatekeeper fallback for root & shared files
 *                                                           @anant
 
-# Governance, Contracts & Target Structure (Gatekeeper locked)
+# Governance, Contracts & Blueprints (Gatekeeper locked)
 /CODEOWNERS                                                 @anant
+/README.md                                                  @anant
 /STRUCTURE.md                                               @anant
 /.github/                                                   @anant
 /docs/team-rebuild-pack/                                    @anant
+/docs/DELTRIX-BLUEPRINT.md                                  @anant
 
-# Slice 4 — anant/ml (Frozen ML :8000, 20261213 artifacts, smoke harness — NO teammate edits)
+# Slice 4 — anant/ml (Frozen ML :8000, 20261213 artifacts, Infra, Settings, Insights & AI Bridge)
 /ml/                                                        @anant
 /sample-data/                                               @anant
-/scripts/smoke-test.ps1                                     @anant
+/docker-compose.yml                                         @anant
+/.env.example                                               @anant
+/scripts/                                                   @anant
+/backend/src/main/resources/db/migration/V3__*              @anant
+/backend/src/main/java/com/deltrix/common/Setting.java      @anant
+/backend/src/main/java/com/deltrix/common/SettingRepository.java  @anant
+/backend/src/main/java/com/deltrix/common/SettingsService.java    @anant
+/backend/src/main/java/com/deltrix/common/SettingsController.java @anant
+/backend/src/main/java/com/deltrix/matching/InsightsService.java  @anant
+/backend/src/main/java/com/deltrix/ml/MlController.java     @anant
+/backend/src/main/java/com/deltrix/ml/AiAssistService.java  @anant
+/frontend/public/brand/                                     @anant
+/frontend/src/api/settings.js                               @anant
+/frontend/src/api/ml.js                                     @anant
+/frontend/src/api/ai.js                                     @anant
+/frontend/src/components/DegradedBanner.jsx                 @anant
+/frontend/src/components/ModelCardModal.jsx                 @anant
+/frontend/src/components/AiCopilotCard.jsx                  @anant
+/frontend/src/components/ThresholdSettingsPanel.jsx         @anant
+/frontend/src/pages/DashboardPage.jsx                       @anant
+/frontend/src/pages/VendorsPage.jsx                         @anant
 
-# Slice 1 — karishma/database (Docker MySQL 3307:3306, Flyway V1-V4, SecurityConfig, Admin)
-/docker-compose.yml                                         @karishma @anant
-/.env.example                                               @karishma @anant
-/scripts/reset-db.ps1                                       @karishma @anant
+# Slice 1 — karishma/database (Auth, Users, Clients & RBAC vertical)
 /backend/pom.xml                                            @karishma @anant
 /backend/mvnw                                               @karishma @anant
 /backend/mvnw.cmd                                           @karishma @anant
 /backend/.mvn/                                              @karishma @anant
-/backend/src/main/resources/                                @karishma @anant
+/backend/src/main/resources/application.properties          @karishma @anant
+/backend/src/main/resources/db/migration/V1__*              @karishma @anant
+/backend/src/main/resources/db/migration/V2__*              @karishma @anant
 /backend/src/main/java/com/deltrix/BackendApplication.java  @karishma @anant
 /backend/src/main/java/com/deltrix/config/                  @karishma @anant
 /backend/src/main/java/com/deltrix/security/                @karishma @anant
-/backend/src/main/java/com/deltrix/common/                  @karishma @anant
+/backend/src/main/java/com/deltrix/common/Client*           @karishma @anant
+/backend/src/main/java/com/deltrix/common/UserRole.java     @karishma @anant
+/backend/src/main/java/com/deltrix/common/Source.java       @karishma @anant
+/backend/src/main/java/com/deltrix/common/MatchZone.java    @karishma @anant
+/backend/src/main/java/com/deltrix/common/CaseStatus.java   @karishma @anant
+/backend/src/main/java/com/deltrix/common/ExceptionCause.java @karishma @anant
+/backend/src/main/java/com/deltrix/common/CaseEventType.java  @karishma @anant
 /backend/src/test/java/com/deltrix/BackendApplicationTests.java      @karishma @anant
 /backend/src/test/java/com/deltrix/DatabaseLayerIntegrationTest.java @karishma @anant
 /backend/src/test/java/com/deltrix/SecurityIntegrationTest.java      @karishma @anant
+/frontend/package.json                                      @karishma @anant
+/frontend/vite.config.js                                    @karishma @anant
+/frontend/index.html                                        @karishma @anant
+/frontend/src/api/config.js                                 @karishma @anant
+/frontend/src/api/client.js                                 @karishma @anant
+/frontend/src/api/auth.js                                   @karishma @anant
+/frontend/src/api/authStorage.js                            @karishma @anant
+/frontend/src/api/clients.js                                @karishma @anant
+/frontend/src/api/admin.js                                  @karishma @anant
+/frontend/src/hooks/useAuth.js                              @karishma @anant
+/frontend/src/routes/ProtectedRoute.jsx                     @karishma @anant
+/frontend/src/pages/LoginPage.jsx                           @karishma @anant
+/frontend/src/pages/AdminUsersPage.jsx                      @karishma @anant
 
-# Slice 2 — neha/backend (Normalizer, ImportService, RuleMatcher, ReconciliationService, LiveMlClient)
+# Slice 2 — neha/backend (Ingestion & Reconciliation Core vertical)
+/backend/src/main/resources/db/migration/V4__*              @neha @anant
+/backend/src/main/resources/db/migration/V5__*              @neha @anant
 /backend/src/main/java/com/deltrix/imports/                 @neha @anant
 /backend/src/main/java/com/deltrix/matching/                @neha @anant
-/backend/src/main/java/com/deltrix/ml/                      @neha @anant
+/backend/src/main/java/com/deltrix/matching/InsightsService.java @anant
+/backend/src/main/java/com/deltrix/ml/LiveMlClient.java     @neha @anant
+/backend/src/main/java/com/deltrix/ml/MlMatcherService.java @neha @anant
+/backend/src/main/java/com/deltrix/ml/OfflineMlLoader.java  @neha @anant
+/backend/src/main/java/com/deltrix/ml/MlDtos.java           @neha @anant
 /backend/src/test/java/com/deltrix/ImportIntegrationTest.java @neha @anant
 /backend/src/test/java/com/deltrix/MlIntegrationTest.java   @neha @anant
 /backend/src/test/java/com/deltrix/imports/                 @neha @anant
 /backend/src/test/java/com/deltrix/matching/                @neha @anant
+/frontend/src/api/imports.js                                @neha @anant
+/frontend/src/api/reconciliations.js                        @neha @anant
+/frontend/src/api/pairUtils.js                              @neha @anant
+/frontend/src/components/FileUploadForm.jsx                 @neha @anant
+/frontend/src/components/EvidencePanel.jsx                  @neha @anant
+/frontend/src/pages/UploadPage.jsx                          @neha @anant
+/frontend/src/pages/ImportErrorsPage.jsx                    @neha @anant
+/frontend/src/pages/ResultsPage.jsx                         @neha @anant
 
-# Slice 3 — yugal/frontend (CaseService, CarryOverService & React 18 UI, USE_MOCK=false)
+# Slice 3 — yugal/frontend (Exceptions, Review & Carry-Over vertical)
+/backend/src/main/resources/db/migration/V6__*              @yugal @anant
 /backend/src/main/java/com/deltrix/cases/                   @yugal @anant
 /backend/src/test/java/com/deltrix/ReconciliationAndCaseIntegrationTest.java @yugal @anant
-/frontend/                                                  @yugal @anant
+/frontend/src/api/cases.js                                  @yugal @anant
+/frontend/src/hooks/useCases.js                             @yugal @anant
+/frontend/src/hooks/useCaseDetail.js                        @yugal @anant
+/frontend/src/components/CaseTimeline.jsx                   @yugal @anant
+/frontend/src/components/NoteForm.jsx                       @yugal @anant
+/frontend/src/pages/ReviewQueuePage.jsx                     @yugal @anant
+/frontend/src/pages/WorklistPage.jsx                        @yugal @anant
+/frontend/src/pages/CaseDetailPage.jsx                      @yugal @anant
 
 # Quarantined Paths — MUST NOT be re-added (Gatekeeper @anant blocks any restoration)
 /backend/starter/                                           @anant

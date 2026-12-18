@@ -4,10 +4,10 @@
 
 - **Target Branch:** `main`
 - **Source Branch (select one):**
-  - [ ] `karishma/database` — Slice 1 (DB, Flyway `V1`–`V4`, Auth & 4-role RBAC)
-  - [ ] `neha/backend` — Slice 2 (CSV Ingestion, Matching, Reconciliation & Insights)
-  - [ ] `yugal/frontend` — Slice 3 (Case Workflow, Carry-Over & React 18 UI)
-  - [ ] `anant/ml` — Slice 4 (Gatekeeper / Frozen ML `:8000` & `20261213` artifacts — Anant only)
+  - [ ] `karishma/database` — Slice 1: Auth, Users & RBAC vertical (`V1`–`V2`, auth/admin API, `LoginPage`, `ProtectedRoute`, `AdminUsersPage`)
+  - [ ] `neha/backend` — Slice 2: Ingestion & Reconciliation Core vertical (`V4`–`V5`, `Normalizer`, `RuleMatcher`, `LiveMlClient`/`RULES_ONLY`, `UploadPage`, `ImportErrorsPage`, `ResultsPage`)
+  - [ ] `yugal/frontend` — Slice 3: Exceptions, Review & Carry-Over vertical (`V6`, `CaseService` `409`, `CarryOverService`, pair decision wiring, `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage`)
+  - [ ] `anant/ml` — Slice 4: Settings, Insights, AI Bridge & Frozen ML vertical (`V3`, `InsightsService`, `AiAssistService`, `DashboardPage`, `VendorsPage`, `DegradedBanner`, `:8000` frozen ML — Anant only)
 
 **What this PR delivers (and which phase/wave gate it satisfies):**
 -
@@ -30,7 +30,8 @@
 - [ ] All error responses use the 5-field `ErrorResponse` envelope (`timestamp`, `status`, `error`, `message`, `path`).
 - [ ] Monetary values, tolerances, variances, and scores use `BigDecimal` (Java) / `Decimal` (Python) — zero `float`/`double`.
 - [ ] Docker MySQL runs cleanly on host port `3307:3306` (`docker compose up -d --wait`).
-- [ ] Frontend keeps `export const USE_MOCK = false;` in `frontend/src/api/config.js` (if touching `frontend/`).
+- [ ] Flyway migrations use reserved non-overlapping versions (`V1`–`V2` S1, `V3` S4, `V4`–`V5` S2, `V6` S3; never edit merged `V*` files) and pass `ddl-auto=validate`.
+- [ ] Frontend keeps `export const USE_MOCK = false;` in `frontend/src/api/config.js` and passes `npm.cmd run lint` + `npm.cmd run build` on Node `>= 22.12.0` (or `>= 20.19.0`).
 - [ ] ML service (`:8000`) and `ml/artifacts/v3/*20261213*` remain untouched (no teammate edits to `ml/` or `anant/ml`).
 
 ---

@@ -1,80 +1,87 @@
-# Slice 2 — CSV Ingestion, Reconciliation Engine & Insights (`neha/backend`)
+# Slice 2 — Ingestion & Reconciliation Core Vertical (`neha/backend`)
 
 - **Owner:** Neha
 - **Branch:** `neha/backend` (merge into `main` via weekend PRs with Binary Pass Gate proof; never push directly to `main` or `anant/ml`)
 - **Budget:** ~30–32 hours total (1 hour/weekday, Dec 18, 2026 – Feb 1, 2027)
-- **Primary Packages:** `com.deltrix.imports`, `com.deltrix.matching`, `com.deltrix.ml`
-- **Depends On:** Slice 1 (`V1`–`V4` schema, `ClientRepository`, `SettingsService`, JWT/RBAC) and Slice 4 (`http://localhost:8000` contract)
-- **Quarantine Warning:** **Never** restore, copy, or use `backend/starter/ImportController.java`, `docs/api.md`, or `backend/ASSUMPTIONS.md`. The real controller is `com.deltrix.imports.ImportController`.
+- **Vertical Scope:**
+  - **Tables (`V4`–`V5`):** `import_batches`, `source_records`, `import_errors`, `reconciliation_runs`, `match_pairs`
+  - **Backend (`com.deltrix.imports`, `com.deltrix.matching`, `com.deltrix.ml`):** `Normalizer`, `ImportService`, `ImportController`, `RuleMatcher` (`ExactMatchPass`, `ToleranceMatchPass`, `TypoMatchPass`), `ReconciliationService`, `ReconciliationController` (`GET /api/reconciliations`, `POST /api/reconciliations`, `GET /api/reconciliations/{id}/pairs?zone=`), `LiveMlClient`, `MlMatcherService` (`ML_LIVE` -> `OfflineMlLoader` -> `RULES_ONLY` fallback)
+  - **Frontend (`frontend/src/pages/`):** `UploadPage`, `ImportErrorsPage`, `ResultsPage` (plus `FileUploadForm`, `EvidencePanel`, `api/imports.js`, `api/reconciliations.js`, `api/pairUtils.js`)
+- **Dependencies:** Slice 1 (`users`, `clients`, JWT/RBAC, `ErrorResponse`, base React shell) & Slice 4 (`V3` `settings` + `SettingsService`, frozen ML `:8000` contract)
+- **Core Rules:**
+  - **Strict No-Code-From-v3 Rule:** Author all Flyway SQL, Java classes, and React pages from scratch against [CONTRACTS.md](./CONTRACTS.md) — never copy finished v3 files.
+  - **Quarantine Warning:** **Never** restore, copy, or reference `backend/starter/ImportController.java`, `docs/api.md`, or `backend/ASSUMPTIONS.md`.
+  - **Toolchain Standard:** Java **`17`** + repo `backend/pom.xml` Spring Boot parent (`3.5.16`); Node.js **`>= 22.12.0`** (or `>= 20.19.0` for `vite@8.4.0`), invoked with **`npm.cmd`** on Windows PowerShell; `USE_MOCK = false` in `frontend/src/api/config.js`.
 
 ---
 
-## Unblocks
+## Unblocks & Cross-Slice Interface Boundaries
 
-| What Slice 2 Delivers | Who It Unblocks |
-|---|---|
-| `ImportService` + `POST /api/imports` + `GET /api/imports/{id}/errors` | **Slice 3** (`UploadPage`, `ImportErrorsPage`) & **Slice 4** (`smoke-test.ps1`) |
-| `ReconciliationService` + `POST /api/reconciliations` + `GET .../pairs` + `POST /api/pairs/{id}/decision` | **Slice 3** (`ResultsPage`, `ReviewQueuePage`, triggers `CaseService.createCasesForReconciliation`) |
-| `InsightsService` (`GET /api/runs/{id}/insights`) | **Slice 3** (`DashboardPage`, `VendorsPage`) |
-| `LiveMlClient` + `MlMatcherService` (`ML_LIVE` -> `RULES_ONLY`) + `MlController` | **Slice 3** (`DegradedBanner`, `ModelCardModal`, `AiCopilotCard`) & **Slice 4** fallback gate |
+| What Slice 2 Delivers / Consumes | Partner Slice | Interface / Stub Boundary |
+|---|---|---|
+| `V4`–`V5` ingestion & reconciliation tables + `ImportService` + `RuleMatcher` + `LiveMlClient` / `MlMatcherService` | **Slice 3** (Yugal) & **Slice 4** (Anant) | Persists `import_batches`, `source_records`, `import_errors`, `reconciliation_runs`, `match_pairs`; exposes `GET /api/reconciliations/{id}/pairs?zone=` |
+| **Provides `classifyCauses`** (`CauseClassificationPort` via `LiveMlClient.classifyCauses`) | **Slice 3** (`CaseService`) | Calls `:8000` `POST /classify-causes` (chunks max `2,000`/req); ignores probability `< 0.45` or `UNKNOWN`; returns empty map on ML failure so `CaseService` falls back cleanly |
+| **Calls `createCasesForReconciliation`** (`CaseCreationPort`) | **Slice 3** (`CaseService`) | `ReconciliationService` hands off `(clientId, period, leftoverBooks, leftoverSuppliers, rejectedWithSuppliers)`. **Stub:** Slice 2 includes a `@ConditionalOnMissingBean(CaseCreationPort.class)` no-op stub returning `0` so Slice 2 PRs pass before Slice 3 merges |
+| **Calls `processCarryOver`** (`CarryOverPort`) | **Slice 3** (`CarryOverService`) | `ReconciliationService` triggers period carry-over check after persisting pairs. **Stub:** Slice 2 includes a `@ConditionalOnMissingBean(CarryOverPort.class)` no-op stub returning `0` until `@Primary CarryOverService` lands |
+| **Consumes `SettingsService`** | **Slice 4** (Anant) | Reads `match_tolerance`, `zone_accept`, `zone_reject` (`BigDecimal`) for `RuleMatcher` and `LiveMlClient` |
+
+> **Ownership Boundary Note:** `ReconciliationController` hosts `GET /api/reconciliations`, `POST /api/reconciliations`, and `GET /api/reconciliations/{id}/pairs?zone=`. Pair decision wiring (`POST /api/pairs/{id}/decision` -> `REJECT` spawning `ExceptionCase`) is owned by **Yugal (Slice 3)**; `InsightsService`, `MlController`, `AiAssistService`, and `DegradedBanner` are owned by **Anant (Slice 4)**.
+
+### Non-Overlapping Flyway Migration Rule
+
+- Slice 2 owns **`V4__*`** (`import_batches`, `source_records`, `import_errors` with backticked `` `row_number` ``) and **`V5__*`** (`reconciliation_runs` with `model_version VARCHAR(80)` and `model_choice VARCHAR(60)`, `match_pairs` with `decision_note VARCHAR(500)`).
+- Rebase onto `main` after Slice 1 (`V1`–`V2`) and Slice 4 (`V3`) land; never reuse `V1`–`V3` or `V6`.
 
 ---
 
-## Day-by-Day Execution Plan
+## Day-by-Day Vertical Execution Plan
 
-### Days 1–5 (Task 2.1): CSV Normalizer & Strict Row Validator
+### Days 1–6 (Task 2.1): `V4`–`V5` Migrations + `Normalizer` & Strict CSV Validator
+- Author `V4__ingestion_tables.sql` and `V5__reconciliation_tables.sql` from scratch matching [CONTRACTS.md](./CONTRACTS.md) Section 1 (`uq_batch`, `uq_row`, `ix_match`, backticked `` `row_number` ``, `JSON` signals).
 - Implement `Normalizer.java`:
   - `normalizeInvoice(raw)`: uppercase + keep only Unicode letters/digits (`Character.isLetterOrDigit`).
   - `normalizeVendor(raw)`: trim + uppercase (`Locale.ROOT`).
   - `parseDate(raw)`: strict `DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT)` (rejects `2026-02-30`).
   - `parsePositiveAmount(raw)`: exact `BigDecimal`, scale `<= 2`, `> 0`, no `e`/`E` scientific notation, `<= 9999999999999.99`, scaled to 2 decimals (`RoundingMode.UNNECESSARY`).
-- Verify required CSV columns (`id, vendor, invoice, date, amount`, case-insensitive), UTF-8 BOM stripping (`0xEF 0xBB 0xBF`), and duplicate `id` detection within file.
-- **Day 5 Gate:** `mvnw.cmd test -Dtest=NormalizerTest` passes 100%.
+- Verify required headers (`id, vendor, invoice, date, amount`, case-insensitive), UTF-8 BOM stripping (`0xEF 0xBB 0xBF`), and duplicate `id` detection within file.
+- **Day 6 Gate:** `.\mvnw.cmd test -Dtest=NormalizerTest` passes `100%` and `V4`–`V5` pass `ddl-auto=validate`.
 
-### Days 6–12 (Task 2.2): `ImportService` (SHA-256 Idempotency + Bulk Insert + `import_errors`)
-- Implement JPA entities & repositories: `ImportBatch`, `SourceRecord`, `ImportError`.
+### Days 7–13 (Task 2.2): `ImportService` (SHA-256 Idempotency + Batch Insert + `import_errors`)
+- Implement `ImportBatch`, `SourceRecord`, `ImportError`, repositories, and `ImportDtos`.
 - Implement `ImportService.java`:
-  - Compute SHA-256 hex digest of raw uploaded bytes; lookup `(clientId, source, period, fileSha256)` (`uq_batch`). Return `duplicate: true` with existing counts if already present (and handle concurrent race `DataIntegrityViolationException`).
-  - Execute batch save in `PROPAGATION_REQUIRES_NEW` transaction.
-  - Use `JdbcTemplate.batchUpdate` (`BATCH_SIZE = 2000`) to insert valid `source_records` and row-level `import_errors` (remember backticks around `` `row_number` ``; `rowNumber = record.getRecordNumber() + 1`).
+  - Compute SHA-256 hex digest of raw uploaded bytes; check `(clientId, source, period, fileSha256)` (`uq_batch`) and return `duplicate: true` with existing counts if already present (handling concurrent `DataIntegrityViolationException` race safely).
+  - Run batch save in `PROPAGATION_REQUIRES_NEW` and bulk insert valid `source_records` + row-level `import_errors` via `JdbcTemplate.batchUpdate` (`BATCH_SIZE = 2000`; `rowNumber = record.getRecordNumber() + 1`).
   - Return `ImportResponse(importId, rowCount, validRows, errorCount, duplicate)`.
-- Implement `ImportController`: `GET /api/imports?clientId=`, `POST /api/imports` (`@PreAuthorize("hasAnyRole('ADMIN','MANAGER','PREPARER')")`), `GET /api/imports/{id}/errors`.
-- **Day 12 Gate:** `ImportIntegrationTest` passes; uploading a CSV with 2 bad rows returns `errorCount: 2` and `GET /api/imports/{id}/errors` lists exact `rowNumber`, `field`, `message`; re-uploading same file returns `duplicate: true`.
+- Implement `ImportController`: `GET /api/imports?clientId=`, `POST /api/imports` (`ADMIN`, `MANAGER`, `PREPARER`), `GET /api/imports/{id}/errors`.
+- **Day 13 Gate:** `ImportIntegrationTest` passes; CSV with 2 bad rows persists valid rows + `errorCount: 2` queryable at `/api/imports/{id}/errors`; re-upload returns `duplicate: true`.
 
-### Days 13–20 (Task 2.3): `RuleMatcher` + `ReconciliationService` + Pairs API
+### Days 14–21 (Task 2.3): `RuleMatcher`, `ReconciliationService`, `LiveMlClient` & `MlMatcherService`
 - Implement deterministic 3-pass `RuleMatcher` with 1-to-1 enforcement (`usedBooks`, `usedSuppliers` sorted by `SourceRecord.id`):
   1. `ExactMatchPass` (`pass="EXACT"`, `zone=ACCEPT`)
   2. `ToleranceMatchPass` (`|b.amount - s.amount| <= settings.match_tolerance`, `zone=ACCEPT`)
   3. `TypoMatchPass` (same `vendorNorm`, Levenshtein distance `== 1` on `invoiceNorm`, amount within tolerance, `zone=REVIEW`).
-- Implement `ReconciliationRun`, `MatchPair` (`@JdbcTypeCode(SqlTypes.JSON)` for `signals`), `MatchingDtos`.
-- Implement `ReconciliationService`:
-  - Load latest `BOOKS` and `SUPPLIER` batches for `(clientId, period)`.
-  - Call `MlMatcherService.match(books, supplier, modelChoice)` and save `ReconciliationRun` (`mode`, `modelVersion`, `modelChoice`).
-  - Bulk insert `match_pairs` via `JdbcTemplate.batchUpdate`.
-  - Call `CaseService.createCasesForReconciliation(...)` for `leftoverBooks`, `leftoverSuppliers`, and `rejectedWithSuppliers` (stub interface if Slice 3 isn't merged yet, then swap to real `CaseService`).
-  - Call `CarryOverService.processCarryOver(...)` (Slice 3).
-- Implement `ReconciliationController`:
-  - `GET /api/reconciliations?clientId=`
-  - `POST /api/reconciliations` (`ADMIN`, `MANAGER`, `PREPARER`)
-  - `GET /api/reconciliations/{id}/pairs?zone=` (`ACCEPT`, `REVIEW`, `REJECT` where `supplier_record_id IS NOT NULL`, `UNMATCHED` where `supplier_record_id IS NULL`)
-  - `POST /api/pairs/{id}/decision` (`ADMIN`, `MANAGER`, `REVIEWER`; only valid when `pair.zone == REVIEW`; if `REJECT`, triggers `caseService.createCasesForRejectedPair(saved)`).
-- **Day 20 Gate:** `RuleMatcherTest` passes; `POST /api/reconciliations` in `RULES_ONLY` mode persists `match_pairs` and `GET .../pairs?zone=REVIEW` + `POST /api/pairs/{id}/decision` work end-to-end.
+- Implement `ReconciliationRun`, `MatchPair` (`@JdbcTypeCode(SqlTypes.JSON)` for `signals`), `MatchingDtos`, and `MlDtos`.
+- Implement `LiveMlClient.java` matching [CONTRACTS.md](./CONTRACTS.md) Section 4:
+  - Block `<= 100` books & `<= 100` suppliers into `"ALL"`; larger sets by 2-char vendor prefix (`vendorBucketKey`, subdivided at `1500` records/side), chunked at `<= 250` blocks / `<= 10,000` records with up to 4 threads.
+  - Send `POST /score-and-assign` (`zoneAccept`, `zoneReject`, optional `modelChoice`), map `score` (`BigDecimal` scale 4), `zone`, `reasons` (truncated 400 chars), and `signals` (`featureSignals`, `contributions`).
+  - Implement `CauseClassificationPort` (`classifyCauses` -> `POST /classify-causes`, max `2000`/req, ignore `< 0.45` or `UNKNOWN`), plus `fetchModelInfo` (`GET /model-info`) and `analyzeWithCopilot` (`POST /ai-assist/analyze`) client methods for Slice 4.
+- Implement `OfflineMlLoader` (`ML_SCORES_FILE` -> `mode="MODEL"`) and `MlMatcherService` (`LiveMlClient` -> `OfflineMlLoader` -> `RuleMatcher` returning `mode="RULES_ONLY"`, `modelVersion="rules-only"`).
+- Implement `ReconciliationService` + `ReconciliationController`:
+  - `GET /api/reconciliations?clientId=`, `POST /api/reconciliations` (`ADMIN`, `MANAGER`, `PREPARER`), `GET /api/reconciliations/{id}/pairs?zone=` (`ACCEPT`, `REVIEW`, `REJECT` where `supplier_record_id IS NOT NULL`, `UNMATCHED` where `supplier_record_id IS NULL`).
+  - Invoke `CaseCreationPort.createCasesForReconciliation(...)` and `CarryOverPort.processCarryOver(...)` (backed by `@ConditionalOnMissingBean` stubs until Slice 3 merges).
+- **Day 21 Gate:** `RuleMatcherTest` + `MlIntegrationTest` pass; `POST /api/reconciliations` returns `mode="ML_LIVE"` with `:8000` UP and gracefully returns `200` `mode="RULES_ONLY"` when `:8000` is stopped.
 
-### Days 21–27 (Task 2.4): `LiveMlClient`, `MlMatcherService`, `AiAssistService` & `InsightsService`
-- Implement `LiveMlClient.java` matching [CONTRACTS.md](./CONTRACTS.md) Section 4 verbatim:
-  - Block small inputs (`<= 100` books & `<= 100` suppliers) into `"ALL"`, larger inputs by 2-char vendor prefix (`vendorBucketKey`, subdivided at `1500` records/side).
-  - Chunk requests (`<= 250` blocks, `<= 10,000` records) using up to 4 threads.
-  - Send `POST /score-and-assign` with `zoneAccept`, `zoneReject`, optional `modelChoice` (`hist_gradient_boosting`, `random_forest`, `logistic_regression`).
-  - Map `score` (`BigDecimal` scale 4), `zone`, `reasons` (string or array, truncated 400 chars), and `signals` (`featureSignals`, `contributions`).
-  - Implement `classifyCauses` (`POST /classify-causes`, max 2000/req, ignore probability `< 0.45`), `fetchModelInfo` (`GET /model-info` with `RULES_ONLY_FALLBACK` degraded map when offline), and `analyzeWithCopilot` (`POST /ai-assist/analyze`).
-- Implement `OfflineMlLoader.java` (optional `ML_SCORES_FILE` CSV -> `mode="MODEL"`) and `MlMatcherService.java` (`LiveMlClient` -> `OfflineMlLoader` -> `RuleMatcher` returning `mode="RULES_ONLY"`, `modelVersion="rules-only"`).
-- Implement `MlController` (`GET /api/ml/info`, `POST /api/ai/analyze`), `AiAssistService` (DB enrichment + `RULES_FALLBACK_COPILOT`), and `InsightsService` (`GET /api/runs/{id}/insights`: `runSummary`, 5 `anomalies` buckets, `vendorScorecards` reliability score 0–100 & risk tiers `LOW`/`MEDIUM`/`HIGH`/`CRITICAL`).
-- **Day 27 Gate:** With ML `:8000` running, `POST /api/reconciliations` returns `mode="ML_LIVE"`; with ML `:8000` stopped, `POST /api/reconciliations` automatically succeeds with `mode="RULES_ONLY"`, `modelVersion="rules-only"`.
+### Days 22–28 (Task 2.4): React `UploadPage`, `ImportErrorsPage` & `ResultsPage` (`USE_MOCK = false`)
+- Add `frontend/src/api/imports.js`, `api/reconciliations.js`, `api/pairUtils.js`, `components/FileUploadForm.jsx`, `components/EvidencePanel.jsx`, and register routes in `AppRoutes.jsx` + `Layout.jsx`.
+- Build live **`UploadPage.jsx`** (Books/Supplier CSV dropzones with client-side SHA-256 preview, 3-model selector, recent batches list from `GET /api/imports`, trigger `POST /api/reconciliations`; integrates Slice 4's `ThresholdSettingsPanel` slot).
+- Build live **`ImportErrorsPage.jsx`** (`GET /api/imports/{id}/errors`, field filter + CSV export).
+- Build live **`ResultsPage.jsx`** (`/results`, `/results/:id`: 4 tabs `ACCEPT`, `REVIEW`, `REJECT`, `UNMATCHED`, `PAGE_SIZE = 100` pagination, renders Slice 4's `DegradedBanner` when `modelVersion` includes `rules-only`, and `EvidencePanel` side drawer showing Books vs Supplier cards, `CONTRADICTION OVERRIDE` pill/banner, 4 signal cards, top feature contributions, and Slice 4's `AiCopilotCard` slot).
+- **Day 28 Gate:** Log in as `preparer@deltrix.local`, upload `sample-data/synthetic/books.csv` + `supplier.csv` (plus a malformed CSV), inspect `/imports/:id/errors`, run reconciliation, and verify all 4 tabs + `EvidencePanel` on `ResultsPage` against live `:8080`.
 
-### Days 28–32 (Task 2.5): Integration Parity & 50k Batch Performance Check
-- Run `ReconciliationAndCaseIntegrationTest` and `MlIntegrationTest`.
-- Upload `sample-data/synthetic/books.csv` and `supplier.csv`, run reconciliation with all 3 `modelChoice` options, and verify `/api/runs/{id}/insights` returns expected `anomalies` and `vendorScorecards`.
-- **Day 32 Gate:** All Slice 2 unit + integration tests pass; `scripts/smoke-test.ps1` passes against live `:8080` + `:8000` AND passes in `RULES_ONLY` when `:8000` is stopped.
+### Days 29–32 (Task 2.5): Synthetic Benchmark & 50k Batch Performance Verification
+- Run `ImportIntegrationTest`, `MlIntegrationTest`, `ReconciliationAndCaseIntegrationTest` (with Slice 3 stubs/real beans), and `npm.cmd run lint && npm.cmd run build` (Node `>= 22.12.0`).
+- Verify all 3 `modelChoice` options (`hist_gradient_boosting`, `random_forest`, `logistic_regression`) on `sample-data/synthetic/` and test 50k batch chunking latency.
+- **Day 32 Gate:** All Slice 2 Maven tests and frontend lint/build pass with 0 skips and 0 console errors.
 
 ---
 
@@ -83,12 +90,40 @@
 1. **Backend Tests:**
    ```powershell
    cd backend
-   .\mvnw.cmd test -Dtest=NormalizerTest,ImportIntegrationTest,RuleMatcherTest,MlIntegrationTest,ReconciliationAndCaseIntegrationTest
+   .\mvnw.cmd test -Dtest=NormalizerTest,ImportIntegrationTest,RuleMatcherTest,MlIntegrationTest
    ```
    Expected: Exit `0`, 0 failures, 0 skipped.
-2. **Idempotency & Error Persistence Proof:**
+2. **Idempotency & Row Error Proof:**
    - Upload CSV with 1 invalid date row -> `POST /api/imports` returns `errorCount: 1`; `GET /api/imports/{id}/errors` returns `rowNumber`, `field: "date"`.
    - Re-upload identical file -> `POST /api/imports` returns `duplicate: true` with identical `importId`.
-3. **ML Live + Graceful Degradation Proof:**
-   - Run `POST /api/reconciliations` with ML running -> response has `"mode":"ML_LIVE"`, `"modelVersion":"scorer-v3-hgb-20261213"`.
-   - Stop ML service, re-run `POST /api/reconciliations` -> response returns `200` with `"mode":"RULES_ONLY"`, `"modelVersion":"rules-only"` (zero 500 errors).
+3. **ML Live + Graceful Fallback Proof:**
+   - `POST /api/reconciliations` with `:8000` running -> `"mode":"ML_LIVE"`, `"modelVersion":"scorer-v3-hgb-20261213"`.
+   - Stop `:8000`, re-run `POST /api/reconciliations` -> HTTP `200`, `"mode":"RULES_ONLY"`, `"modelVersion":"rules-only"` (zero 500 errors).
+4. **Frontend Build & Live UI Proof (PowerShell):**
+   ```powershell
+   cd frontend
+   node -v   # must be >= 22.12.0 (or >= 20.19.0)
+   npm.cmd run lint
+   npm.cmd run build
+   ```
+   Attach screenshots of `UploadPage`, `ImportErrorsPage`, and `ResultsPage` (`EvidencePanel` open, `USE_MOCK = false`).
+
+---
+
+## Task-Based Learning System Prompt (For AI Tutors Guiding Neha)
+
+```text
+You are a strict Task-Based Learning tutor guiding Neha on Deltrix v3 Slice 2 (branch `neha/backend`: Ingestion & Reconciliation Core vertical).
+
+Mandatory Tutoring Protocol:
+1. ASK PROGRESS FIRST: Before explaining anything or suggesting code, ask Neha (a) which Day/Task she is on (2.1–2.5), (b) which tests or UI pages currently pass or fail, and (c) the exact error/stacktrace if stuck.
+2. WITHHOLD FINISHED CODE: Never write or paste complete Java classes, Flyway SQL migrations, or React components. Provide only design guidance, method signatures/interface contracts (<10 lines max), `CONTRACTS.md` field checks, or targeted questions so Neha writes the implementation from scratch.
+3. 60–90 MINUTE SCOPED STEPS & EDGE CASES: Scope each session to one 60–90 min goal and probe her on v3 edge cases:
+   - `V4`–`V5` Flyway slot, backticked `` `row_number` `` in MySQL 8.0, `import_errors` line numbers (`recordNumber + 1`).
+   - `Normalizer` rejecting scientific notation (`e`/`E`), scale > 2, `<= 0`, non-ISO dates (`2026-02-30`), BOM stripping, and `BigDecimal` exactness.
+   - SHA-256 `uq_batch` idempotency + `DataIntegrityViolationException` race, `JdbcTemplate` `BATCH_SIZE=2000`.
+   - 1-to-1 `RuleMatcher` ordering (`SourceRecord.id`), `LiveMlClient` `"ALL"` vs 2-char vendor buckets (`250` blocks / `10,000` records, `60000` ms read timeout >1000 books), `RULES_ONLY` fallback, and `@ConditionalOnMissingBean` stubs for `CaseCreationPort` / `CarryOverPort` + `CauseClassificationPort` (`>= 0.45`).
+   - React `UploadPage`, `ImportErrorsPage`, `ResultsPage` (`UNMATCHED` vs `REJECT` query filtering, `EvidencePanel`, `USE_MOCK = false`, `npm.cmd` on Node >= 22.12.0).
+4. ENFORCE `CONTRACTS.md`: Verify `400` (not `422`) on Spring Boot CSV/request validation, exact DTO JSON fields, `DECIMAL(15,2)`/`DECIMAL(5,4)`, and quarantined starter files never referenced.
+5. END WITH A PR PROOF CHECK: Conclude every session by asking Neha to run the step's CLI verification command (`mvnw.cmd test`, `curl.exe` / PowerShell `ML_LIVE` + `RULES_ONLY` check, or `npm.cmd run lint && npm.cmd run build`) and prepare `.github/pull_request_template.md` proof before opening a weekend PR to `main`.
+```

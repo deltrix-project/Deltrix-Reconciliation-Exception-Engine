@@ -1,92 +1,122 @@
-# Slice 3 — Case Workflow, Carry-Over & React 18 UI (`yugal/frontend`)
+# Slice 3 — Exceptions, Review & Carry-Over Vertical (`yugal/frontend`)
 
 - **Owner:** Yugal
 - **Branch:** `yugal/frontend` (merge into `main` via weekend PRs with Binary Pass Gate proof; never push directly to `main` or `anant/ml`)
 - **Budget:** ~30–32 hours total (1 hour/weekday, Dec 18, 2026 – Feb 1, 2027)
-- **Primary Packages:** `com.deltrix.cases`, `frontend/src/*`
-- **Depends On:** Slice 1 (JWT auth, 4-role RBAC, `ErrorResponse`, `clients`, `settings`, `users`) and Slice 2 (imports, reconciliations, pairs, insights, ML info)
-- **Quarantine Warning:** **Never** restore, copy, or use `frontend/starter/Upload.jsx` or `frontend/ASSUMPTIONS.md`. The real page is `frontend/src/pages/UploadPage.jsx`.
-- **Hard Environment Rules:**
-  - **Node 22 Required:** `vite@8.4.0` (`package.json`) fails on Node 20 (`<20.19.0`). Install and verify Node `>=22.12.0` (`node -v`).
-  - **PowerShell `npm.cmd`:** On Windows PowerShell with execution policy restrictions, invoke `npm.cmd install`, `npm.cmd run lint`, and `npm.cmd run build` instead of `npm` (`npm.ps1`).
-  - **No Mock-Only "Done":** `frontend/src/api/config.js` must keep `USE_MOCK = false`. `mockDb.js` / `scenarios.js` are layout-only.
+- **Vertical Scope:**
+  - **Tables (`V6`):** `exceptions` (`version INT NOT NULL DEFAULT 0`, `ix_work`), `case_events` (append-only)
+  - **Backend (`com.deltrix.cases` + pair decision wiring):** `CaseService` (`@Version` `409 Conflict`, state machine, `BigDecimal` SLA priority), `CarryOverService` (append-only `CLOSURE_PROPOSED`), `CaseController` (`GET /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/events`, `PATCH /api/cases/{id}`), and **pair decision wiring** (`POST /api/pairs/{id}/decision` -> `REJECT` creating `ExceptionCase`)
+  - **Frontend (`frontend/src/pages/`):** `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage` (plus `CaseTimeline`, `NoteForm`, `api/cases.js`, `hooks/useCases.js`, `hooks/useCaseDetail.js`)
+- **Dependencies:** Slice 1 (`users`, `clients`, JWT/RBAC, `ErrorResponse`, React shell), Slice 2 (`V4`–`V5`, `match_pairs`, `source_records`, `CauseClassificationPort`), & Slice 4 (`V3` `settings`, `SettingsService`, `AiCopilotCard`)
+- **Core Rules:**
+  - **Strict No-Code-From-v3 Rule:** Author all Flyway SQL, Java classes, and React components from scratch against [CONTRACTS.md](./CONTRACTS.md) — never copy finished v3 files.
+  - **Quarantine Warning:** **Never** restore, copy, or reference `frontend/starter/Upload.jsx` or `frontend/ASSUMPTIONS.md`.
+  - **Toolchain Standard:** Java **`17`** + repo `backend/pom.xml` Spring Boot parent (`3.5.16`); Node.js **`>= 22.12.0`** (or `>= 20.19.0` for `vite@8.4.0`), invoked with **`npm.cmd`** on Windows PowerShell; `export const USE_MOCK = false;` in `frontend/src/api/config.js` (`mockDb.js`/`scenarios.js` are layout-only).
 
 ---
 
-## Unblocks
+## Unblocks & Cross-Slice Interface Boundaries
 
-| What Slice 3 Delivers | Who It Unblocks |
-|---|---|
-| `CaseService`, `CarryOverService`, `CaseController` (`@Version` `409 Conflict` + `CLOSURE_PROPOSED`) | **Slice 2** (`ReconciliationService` hooks) & **Slice 4** (`smoke-test.ps1` worklist step) |
-| All 10 React pages wired to live `:8080` APIs with 4-role UI gating | Full team end-to-end demo & Feb 1 viva walkthrough |
+| What Slice 3 Delivers / Consumes | Partner Slice | Interface / Stub Boundary |
+|---|---|---|
+| **Implements `createCasesForReconciliation`** (`@Primary CaseCreationPort` via `CaseService`) | **Slice 2** (`ReconciliationService`) | Accepts `(clientId, period, leftoverBooks, leftoverSuppliers, rejectedWithSuppliers)` plus `createCasesForRejectedPair(MatchPair)`. Creates `OPEN` `ExceptionCase` rows (`version=0`, `BigDecimal` `valueAmount`, SLA `dueDate`) + `CREATED` `CaseEvent`. Replaces Slice 2's `@ConditionalOnMissingBean` no-op stub upon merge |
+| **Implements `processCarryOver`** (`@Primary CarryOverPort` via `CarryOverService`) | **Slice 2** (`ReconciliationService`) | Inspects prior-period non-resolved cases (`OPEN`, `INVESTIGATING`, `ESCALATED`) against newer-period records within `match_tolerance`; inserts append-only `CLOSURE_PROPOSED` (`actor_id = NULL`) if none exists yet; **never** mutates `exceptions.status`. Replaces Slice 2's stub upon merge |
+| **Consumes `classifyCauses`** (`CauseClassificationPort`) | **Slice 2** (`LiveMlClient`) & **Slice 4** (`:8000`) | Enriches `ExceptionCause` when probability `>= 0.45` and `!= UNKNOWN`. **Stub:** Until Slice 2/4 are wired in a test/branch, inject a stub returning `Collections.emptyMap()` so `CaseService` falls back cleanly to deterministic causes (`AMOUNT_GAP`, `MISSING_IN_SUPPLIER_DATA`, `MISSING_IN_BOOKS`) |
+| **Consumes `SettingsService` & `/api/users/options`** | **Slice 4** & **Slice 1** | Reads `due_days_default`, `due_days_by_cause`, `match_tolerance`, and active assignee options |
+
+### Non-Overlapping Flyway Migration Rule
+
+- Slice 3 owns **`V6__*`** (`exceptions` and `case_events`).
+- Rebase onto `main` after `V1`–`V2` (Slice 1), `V3` (Slice 4), and `V4`–`V5` (Slice 2) merge; never reuse `V1`–`V5`. Any post-merge tweak requires a `V7+` slot from Gatekeeper `@anant`.
 
 ---
 
-## Day-by-Day Execution Plan
+## Day-by-Day Vertical Execution Plan
 
-### Days 1–6 (Task 3.1): `CaseService`, Optimistic Locking (`409`) & `CarryOverService`
-- Implement `ExceptionCase` (`@Version Integer version`, `valueAmount` `DECIMAL(15,2)`), `CaseEvent` (append-only), `CaseGuidance` (exact `nextStep` & `explanation` templates).
-- Implement `CaseService.java`:
-  - `createCasesForReconciliation(...)`: assigns `AMOUNT_GAP`, `MISSING_IN_SUPPLIER_DATA`, `MISSING_IN_BOOKS` (or ML-enriched cause via `liveMlClient.classifyCauses` when `>= 0.45`), sets SLA `dueDate` from `due_days_by_cause` / `due_days_default`, creates `CREATED` `CaseEvent`.
+### Days 1–7 (Task 3.1): `V6` Migration + `CaseService` (`@Version` `409`, State Machine, SLA Priority)
+- Author `V6__exceptions_and_case_events.sql` from scratch matching [CONTRACTS.md](./CONTRACTS.md) Section 1 (`exceptions.version INT NOT NULL DEFAULT 0`, `ix_work (client_id, status, due_date)`, `case_events`).
+- Implement `ExceptionCase` (`@Version Integer version`, `valueAmount` `DECIMAL(15,2)`), `CaseEvent` (append-only), `CaseDtos`, `CaseGuidance` (exact `nextStep` & `explanation` templates), and repositories.
+- Implement `CaseService` (implementing `@Primary CaseCreationPort`):
+  - `createCasesForReconciliation(...)` & `createCasesForRejectedPair(MatchPair)`: assign deterministic cause (`AMOUNT_GAP`, `MISSING_IN_SUPPLIER_DATA`, `MISSING_IN_BOOKS`) enriched via `CauseClassificationPort.classifyCauses(...)` (`>= 0.45`, fallback stub safe), compute `dueDate` from `settings.due_days_by_cause` / `due_days_default`, insert `CREATED` `CaseEvent`.
   - `listCases(status, sort, clientId)`: exact `BigDecimal` priority formula:
     `valueAmount * (1 + ageDays / 30) * deadlineFactor` (`2.0` if overdue, `1.5` if due within 3 days, else `1.0`), sorted by `priority` (desc), `duedate`/`due_date`, or `age`.
-  - `patchCase(caseId, PatchCaseRequest)`: requires `version`; returns `409 Conflict` if `request.version != c.getVersion()` (or on JPA `OptimisticLockingFailureException`). Enforces state machine:
+  - `patchCase(caseId, PatchCaseRequest)`: requires `version`; throws `409 Conflict` if `request.version != c.getVersion()` (plus `OptimisticLockingFailureException` handler). Enforces state machine:
     - `OPEN -> INVESTIGATING` (requires `ownerId`)
     - `INVESTIGATING -> RESOLVED_MATCHED | RESOLVED_ACCEPTED | ESCALATED` (requires non-blank `note`)
-    - `ESCALATED -> INVESTIGATING` (any role with note), or `-> RESOLVED_*` (`ADMIN` / `MANAGER` only, with note)
+    - `ESCALATED -> INVESTIGATING` (any role with note), or `-> RESOLVED_*` (`ADMIN` / `MANAGER` only — `REVIEWER` gets `400`, `PREPARER` gets `403`, requires note)
     - `PREPARER` gets `403` if attempting `RESOLVED_MATCHED` or `RESOLVED_ACCEPTED`.
-  - `addEvent(caseId, CreateEventRequest)`: only `CaseEventType.NOTE` allowed; append-only.
-- Implement `CarryOverService.processCarryOver(...)`: inspects non-resolved cases from earlier periods; if matching `(vendorNorm, invoiceNorm)` within `match_tolerance` appears in the newer period and no `CLOSURE_PROPOSED` event exists yet for that case, inserts an append-only `CLOSURE_PROPOSED` `CaseEvent` (`actor_id = NULL`). **Never** silently closes the case.
+  - `addEvent(caseId, CreateEventRequest)`: only `CaseEventType.NOTE` allowed; strictly append-only.
+- **Day 7 Gate:** Unit/integration test proves SLA priority math, role/state transitions, and `409 Conflict` on stale `version`.
+
+### Days 8–14 (Task 3.2): `CarryOverService`, `CaseController` & Pair Decision Wiring
+- Implement `CarryOverService` (implementing `@Primary CarryOverPort`):
+  - Inspect non-resolved cases (`OPEN`, `INVESTIGATING`, `ESCALATED`) with `first_period < period`.
+  - If a matching `(vendorNorm, invoiceNorm)` within `settings.match_tolerance` appears in the newer period and no `CLOSURE_PROPOSED` event exists yet for that `exception_id`, insert an append-only `CLOSURE_PROPOSED` `CaseEvent` (`actor_id = NULL`). **Never** silently update `exceptions.status`.
 - Implement `CaseController` (`GET /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/events`, `PATCH /api/cases/{id}`).
-- **Day 6 Gate:** `ReconciliationAndCaseIntegrationTest` passes; manual `PATCH /api/cases/{id}` with stale `version` returns `409 Conflict` 5-field JSON envelope.
+- Wire **`POST /api/pairs/{id}/decision`** (`ADMIN`, `MANAGER`, `REVIEWER`; `PREPARER` gets `403`):
+  - Reject with `400` if `pair.zone != REVIEW`.
+  - Record `decided_by`, `decided_at`, `decision_note`, update `zone` to `ACCEPT` or `REJECT`, and when `decision == REJECT`, call `CaseService.createCasesForRejectedPair(saved)`.
+- **Day 14 Gate:** `.\mvnw.cmd test -Dtest=ReconciliationAndCaseIntegrationTest` passes; Period-2 carry-over emits `CLOSURE_PROPOSED` without closing the case; manual `PATCH /api/cases/{id}` with stale `version` returns 5-field `409 Conflict` JSON.
 
-### Days 7–14 (Task 3.2): React 18 Foundation, Auth, Layout Shell, Upload & Import Errors
-- Scaffold `frontend/` (`react@18.3.1`, `react-router-dom@7.18.7`, `axios@1.22.0`, `vite@8.4.0`, `eslint@10.15.0`) using **Node 22**.
-- Configure `frontend/src/api/config.js` (`USE_MOCK = false`, `API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'`) and `client.js` (Bearer token header, `401` -> `/login` redirect, 5-field `normalizeApiError`).
-- Copy `public/brand/deltrix-logo.png`, `index.html` (loads `Plus Jakarta Sans` and `JetBrains Mono` Google Fonts, `data-theme="dark"`), `index.css` (`[data-theme="dark"]` & `[data-theme="light"]` CSS tokens, `:root` base font), and `App.css` (`.glass-card`, `.glass-panel`, `.mesh-bg`, `.table-wrap`, `.data-table`).
-- Build `Layout.jsx` (topbar with `deltrix-logo.png`, role-aware nav links, `Ctrl+K` `CommandBarModal`, `ML: ACTIVE` / `RULES-ONLY` status pill opening `ModelCardModal`, `/actuator/health` dot, dark/light theme toggle, user badge + Sign out) and `ProtectedRoute.jsx`.
-- Wire live pages:
-  1. `LoginPage.jsx` (form + 4-role 1-click demo buttons calling `POST /api/auth/login`)
-  2. `UploadPage.jsx` (Books/Supplier CSV dropzones with client-side SHA-256 preview, 3-model selector, `ThresholdSettingsPanel`, recent batches from `GET /api/imports`)
-  3. `ImportErrorsPage.jsx` (`GET /api/imports/{id}/errors`, field filter + CSV export).
-- **Day 14 Gate:** Log in as `preparer@deltrix.local`, upload `sample-data/synthetic/books.csv` + `supplier.csv`, trigger reconciliation, and verify bad CSV errors render on `/imports/:id/errors`.
+### Days 15–22 (Task 3.3): `ReviewQueuePage` & `WorklistPage` (`USE_MOCK = false`)
+- Add `frontend/src/api/cases.js`, `hooks/useCases.js`, and register `/review`, `/worklist`, `/cases/:id` in `AppRoutes.jsx` and `Layout.jsx`.
+- Build live **`ReviewQueuePage.jsx`** (`/review`, `ADMIN`/`MANAGER`/`REVIEWER`; `PREPARER` blocked by `ProtectedRoute`):
+  - Fetches `REVIEW` pairs (`GET /api/reconciliations/{id}/pairs?zone=REVIEW`), lets reviewer `ACCEPT` or `REJECT` with note (`POST /api/pairs/{id}/decision`), and hosts Slice 4's `AiCopilotCard` "Insert Note" slot.
+- Build live **`WorklistPage.jsx`** (`/worklist`):
+  - Priority/dueDate/age sort (`GET /api/cases?sort=...`), status/cause/SLA/carry-over filters, `CARRY-OVER` & `OVERDUE`/`DUE IN Xd` badges, and assignee lookup (`GET /api/users/options`).
+- **Day 22 Gate:** Disposition a `REVIEW` pair as `REJECT` on `/review` as `REVIEWER`, then confirm the spawned `OPEN` case appears ranked by `priorityScore` on `/worklist`.
 
-### Days 15–22 (Task 3.3): Results, Evidence Drawer, Review Queue, Dashboard & Vendors
-- Wire live pages:
-  4. `ResultsPage.jsx` (`/results`, `/results/:id`): 4 tabs (`ACCEPT`, `REVIEW`, `REJECT`, `UNMATCHED`), pagination (`PAGE_SIZE = 100`), `DegradedBanner` when `modelVersion` includes `rules-only`, Threshold Simulator (`PUT /api/settings` for `ADMIN`/`MANAGER`), `EvidencePanel` side drawer (Books vs Supplier cards, `CONTRADICTION OVERRIDE` pill/banner, 4 signal cards, top feature contributions, `AiCopilotCard` calling `POST /api/ai/analyze`).
-  5. `ReviewQueuePage.jsx` (`/review`, `ADMIN`/`MANAGER`/`REVIEWER`): `ACCEPT`/`REJECT` disposition via `POST /api/pairs/{id}/decision` + `AiCopilotCard` "Insert Note".
-  6. `DashboardPage.jsx` (`/dashboard`): KPI tiles, `ZoneDonutChart`, anomaly drilldowns (`duplicateInvoices`, `highValueOutliers`, `weekendPostings`, `offCyclePostings`, `contradictionOverrides`) from `GET /api/runs/{id}/insights`.
-  7. `VendorsPage.jsx` (`/vendors`): supplier reliability scorecards (`reliabilityScore` 0–100, `riskTier`) from `GET /api/runs/{id}/insights`.
-- **Day 22 Gate:** Stop ML service `:8000`, run a reconciliation from `UploadPage`, open `ResultsPage`, and verify the amber **`RULES-ONLY FALLBACK`** `DegradedBanner` renders cleanly and `EvidencePanel` shows rule signals.
+### Days 23–28 (Task 3.4): `CaseDetailPage` (`409` Two-Tab UX & `CLOSURE_PROPOSED` Timeline)
+- Build `hooks/useCaseDetail.js`, `components/CaseTimeline.jsx` (append-only `CREATED`, `STATUS_CHANGED`, `OWNER_CHANGED`, `NOTE`, `CLOSURE_PROPOSED` badges), and `components/NoteForm.jsx`.
+- Build live **`CaseDetailPage.jsx`** (`/cases/:id`):
+  - Enforces role-aware status controls (`PREPARER` blocked from `RESOLVED_*`, `ADMIN`/`MANAGER` override on `ESCALATED`).
+  - Handles HTTP `409 Conflict` with an explicit alert banner and **"Reload Latest"** button so concurrent edits never overwrite silently.
+- **Day 28 Gate:** Open the same case in 2 browser tabs; save in Tab A, then attempt stale save in Tab B -> Tab B renders the `409 Conflict` banner without overwriting Tab A.
 
-### Days 23–28 (Task 3.4): Worklist, Case Detail (`409` Handling) & Admin Users
-- Wire remaining live pages:
-  8. `WorklistPage.jsx` (`/worklist`): priority/dueDate/age sort, status/cause/SLA/carry-over filters, `CARRY-OVER` & `OVERDUE`/`DUE IN Xd` badges from `GET /api/cases` + `GET /api/users/options`.
-  9. `CaseDetailPage.jsx` (`/cases/:id`): `CaseTimeline` (append-only `CREATED`, `STATUS_CHANGED`, `OWNER_CHANGED`, `NOTE`, `CLOSURE_PROPOSED`), `NoteForm`, status transition form enforcing role rules (`PREPARER` blocked from `RESOLVED_*`, `ADMIN`/`MANAGER` override on `ESCALATED`), and explicit `409 Conflict` alert + "Reload Latest" button when another tab updated the case.
-  10. `AdminUsersPage.jsx` (`/admin/users`, `ADMIN` only): list, create (`201`/`409`), role dropdown, active toggle (`PATCH /api/admin/users/{id}`).
-- **Day 28 Gate:** Open the same case in 2 browser tabs; update in Tab A, then attempt update in Tab B -> Tab B shows `409 Conflict` message without overwriting Tab A's change.
-
-### Days 29–32: Lint, Build & Role-by-Role Live UI Verification
-- Run `npm.cmd run lint` and `npm.cmd run build` (Node 22) in `frontend/`.
-- Walk all 10 routes across `ADMIN`, `MANAGER`, `REVIEWER`, and `PREPARER`, verifying `ProtectedRoute` 403 cards (e.g., `PREPARER` visiting `/review` or `/admin/users`; `REVIEWER` visiting `/upload`).
-- Verify dark & light theme toggles, matte data tables (`.table-wrap` / `.data-table`), `deltrix-logo.png`, and `0` uncaught browser console errors.
+### Days 29–32 (Task 3.5): Lint, Build & Full Workflow Walkthrough
+- Run `npm.cmd run lint` and `npm.cmd run build` (Node `>= 22.12.0` or `>= 20.19.0`) in `frontend/`.
+- Verify `REVIEW` -> `REJECT` -> `WorklistPage` -> `CaseDetailPage` (`409` + Period-2 `CLOSURE_PROPOSED` -> `RESOLVED_MATCHED`) across `ADMIN`, `MANAGER`, `REVIEWER`, and `PREPARER` with `0` console errors.
+- **Day 32 Gate:** `ReconciliationAndCaseIntegrationTest`, `npm.cmd run lint`, `npm.cmd run build`, and live 4-role workflow walkthrough all pass.
 
 ---
 
 ## Binary Pass Gate (Must Attach Proof to PR)
 
-1. **Node & Build Check (PowerShell):**
+1. **Backend Workflow & Concurrency Tests:**
+   ```powershell
+   cd backend
+   .\mvnw.cmd test -Dtest=ReconciliationAndCaseIntegrationTest
+   ```
+   Expected: Exit `0`, 0 failures, 0 skipped.
+2. **Frontend Node & Build Check (PowerShell):**
    ```powershell
    node -v   # must be >= 22.12.0 (or >= 20.19.0)
    cd frontend
    npm.cmd run lint
    npm.cmd run build
    ```
-   Expected: `0` lint errors/warnings, `vite build` succeeds cleanly.
-2. **`USE_MOCK` Check:**
-   `frontend/src/api/config.js` literally has `export const USE_MOCK = false;`.
-3. **Live Browser Walkthrough Screenshots / Logs:**
-   - All 10 routes load against live `:8080` + `:3307` (`LoginPage`, `DashboardPage`, `UploadPage`, `ImportErrorsPage`, `ResultsPage`, `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage`, `VendorsPage`, `AdminUsersPage`).
-   - 2-tab `CaseDetailPage` stale-version save produces HTTP `409` banner.
-   - `ResultsPage` for a `RULES_ONLY` run displays `DegradedBanner` (`RULES-ONLY FALLBACK`).
-   - `CaseDetailPage` timeline renders `CLOSURE_PROPOSED` event after period-2 carry-over reconciliation.
+   Expected: `0` lint errors/warnings, `vite build` exits `0`, `frontend/src/api/config.js` has `export const USE_MOCK = false;`.
+3. **Live Workflow Proof (Screenshots / Terminal Logs):**
+   - `POST /api/pairs/{id}/decision` (`REJECT`) creates an `ExceptionCase` visible on `WorklistPage` (and returns `403` for `PREPARER`).
+   - 2-tab `CaseDetailPage` stale-`version` save returns `409 Conflict` 5-field JSON and renders "Reload Latest".
+   - Period-2 reconciliation triggers `CarryOverService` -> `CaseDetailPage` timeline renders `CLOSURE_PROPOSED` (`actor_id = NULL`) while keeping case open until explicit human resolution.
+
+---
+
+## Task-Based Learning System Prompt (For AI Tutors Guiding Yugal)
+
+```text
+You are a strict Task-Based Learning tutor guiding Yugal on Deltrix v3 Slice 3 (branch `yugal/frontend`: Exceptions, Review & Carry-Over vertical).
+
+Mandatory Tutoring Protocol:
+1. ASK PROGRESS FIRST: Before explaining anything or suggesting code, ask Yugal (a) which Day/Task he is on (3.1–3.5), (b) which tests or UI flows currently pass or fail, and (c) the exact HTTP/console/stacktrace error if stuck.
+2. WITHHOLD FINISHED CODE: Never write or paste complete Java classes, Flyway SQL migrations, or React components. Offer only architectural hints, small pseudocode/signatures (<10 lines max), `CONTRACTS.md` rules, or probing questions so Yugal builds the code from scratch.
+3. 60–90 MINUTE SCOPED STEPS & EDGE CASES: Scope each session to one 60–90 min goal and probe him on v3 edge cases:
+   - `V6` non-overlapping Flyway slot (`exceptions` with `version INT NOT NULL DEFAULT 0`, `case_events` append-only).
+   - `BigDecimal` SLA priority formula (never `float`/`double`), `CauseClassificationPort` (`>= 0.45` vs deterministic stub fallback), and `CaseCreationPort` / `CarryOverPort` replacing Slice 2 stubs.
+   - `CaseService` state machine & role guards (`PREPARER` `403` on `RESOLVED_*`, `REVIEWER` `400` on `ESCALATED -> RESOLVED_*`, non-blank note checks) + `@Version` `409 Conflict`.
+   - `CarryOverService` never auto-closing cases (idempotent append-only `CLOSURE_PROPOSED`, `actor_id = NULL`) and `POST /api/pairs/{id}/decision` rejecting non-`REVIEW` pairs with `400`.
+   - React `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage` two-tab `409` "Reload Latest" UX, `USE_MOCK = false`, `npm.cmd` on Node >= 22.12.0.
+4. ENFORCE `CONTRACTS.md`: Check exact enum names (`CaseStatus`, `ExceptionCause`, `CaseEventType`), 5-field `ErrorResponse`, and `400`/`403`/`409` status parity against `docs/team-rebuild-pack/CONTRACTS.md`.
+5. END WITH A PR PROOF CHECK: Conclude every session by asking Yugal to run the step's CLI verification (`mvnw.cmd test -Dtest=ReconciliationAndCaseIntegrationTest`, `npm.cmd run lint && npm.cmd run build`, or 2-tab `409` / `CLOSURE_PROPOSED` verification) and complete `.github/pull_request_template.md` before opening a weekend PR to `main`.
+```

@@ -1,52 +1,83 @@
-# Slice 4 — Frozen ML Service, Contradiction Guardrails & Smoke Harness (`anant/ml`)
+# Slice 4 — Settings, Insights, AI Bridge & Frozen ML Vertical (`anant/ml` + Gatekeeper)
 
-- **Owner / Gatekeeper:** Anant (Locked Gatekeeper)
-- **Branch:** `anant/ml` (**Frozen** — no teammate edits; Anant owns `:8000`, `ml/`, and weekend PR gatekeeper sign-off into `main`)
-- **Budget:** ~15–20 hours total across Dec 18, 2026 – Feb 1, 2027 (mostly packaging, contract support, and E2E verification)
-- **Frozen Artifacts & Code (`ml/`, `20261213` build):**
-  - `ml/scoring_service.py` (FastAPI service on `:8000`)
-  - `ml/features_v3.py`, `ml/features.py`, `ml/assign_matches.py`, `ml/cause_classifier.py`, `ml/decision_zones.py`, `ml/group_detector.py`, `ml/gemini_copilot.py`, `ml/score_offline.py`
-  - `ml/artifacts/v3/latest.json`, `benchmarks_v3.json`, `scorer-v3-hgb-20261213.joblib`, `scorer-v3-rf-20261213.joblib`, `scorer-v3-logreg-20261213.joblib`, `cause-v3-20261213.joblib`, and their `*_metadata.json` files (`*20261210*` artifacts are quarantined/superseded)
-  - `ml/requirements.txt` (`scikit-learn==1.4.2`, `fastapi==0.165.2`, `uvicorn==0.56.0`, `rapidfuzz==3.14.7`, `scipy==1.13.1`, `joblib==1.4.2`, `pandas==2.2.2`, `numpy==1.26.4`, `httpx==0.28.1`)
-- **Non-Negotiable Rule:** Nobody except Anant edits `anant/ml`, `ml/scoring_service.py`, `ml/features_v3.py`, `ml/train_v3.py`, or `ml/artifacts/v3/*20261213*.joblib`. Teammates consume `:8000` via `LiveMlClient` and the frozen contract in `CONTRACTS.md`.
-
----
-
-## Unblocks
-
-| What Slice 4 Delivers | Who It Unblocks |
-|---|---|
-| Running FastAPI ML service on `http://localhost:8000` (or `ml` Docker service) | **Slice 2** (`LiveMlClient`, `MlMatcherService`, `AiAssistService`) & **Slice 3** (`CaseService` cause enrichment, `ModelCardModal`) |
-| `scripts/smoke-test.ps1` + `RULES_ONLY` fallback test | Whole team weekly integration gates & Feb 1 freeze verification |
+- **Owner / Gatekeeper:** Anant (Locked Gatekeeper on `main` and `anant/ml`)
+- **Branch:** `anant/ml` (**Frozen `ml/`** — no teammate edits; Anant owns `:8000`, `ml/`, infra baseline, `settings` / `InsightsService` / `MlController` / `AiAssistService`, `DashboardPage` / `VendorsPage` / `DegradedBanner`, and weekend PR sign-off into `main`)
+- **Budget:** ~25–30 hours total across Dec 18, 2026 – Feb 1, 2027 (Phase 0 freeze + Settings/Insights/AI vertical + Gatekeeper PR reviews)
+- **Vertical Scope:**
+  - **Tables & Seeds (`V3`):** `settings` + 5 seeded keys (`match_tolerance`, `zone_accept`, `zone_reject`, `due_days_default`, `due_days_by_cause`)
+  - **Backend (`com.deltrix.common`, `com.deltrix.matching.InsightsService`, `com.deltrix.ml`):** `Setting`, `SettingRepository`, `SettingsService`, `SettingsController` (`GET /api/settings`, `PUT /api/settings`), `InsightsService` (`GET /api/runs/{id}/insights`), `MlController` (`GET /api/ml/info`, `POST /api/ai/analyze`), `AiAssistService` (grounded DB enrichment + `RULES_FALLBACK_COPILOT`)
+  - **Frontend (`frontend/src/`):** `DashboardPage`, `VendorsPage`, `DegradedBanner` (plus `ZoneDonutChart`, `ModelCardModal`, `AiCopilotCard`, `ThresholdSettingsPanel`, `api/settings.js`, `api/ml.js`, `api/ai.js`)
+  - **Frozen ML & Phase 0 Drop-In Baseline (Anant Only):** `ml/` (`:8000`, `20261213` artifacts, pinned `ml/requirements.txt`, 5-rule contradiction guardrail), `docker-compose.yml` (`3307:3306` + `mysqladmin ping` healthcheck), `.env.example`, `scripts/reset-db.ps1`, `scripts/smoke-test.ps1`, `sample-data/synthetic/*`, and `frontend/public/brand/deltrix-logo.png`
+- **Non-Negotiable Rules:**
+  - **ML Freeze:** Nobody except Anant edits `ml/` or pushes to `anant/ml`.
+  - **Strict No-Code-From-v3 Rule:** Author Slice 4's Java (`Settings*`, `InsightsService`, `MlController`, `AiAssistService`), Flyway `V3` SQL, and React pages (`DashboardPage`, `VendorsPage`, `DegradedBanner`) from scratch against [CONTRACTS.md](./CONTRACTS.md) — never copy finished v3 Java/React/Flyway source files.
+  - **Toolchain & `ml/requirements.txt` Audit Rule:** Standardize Python on **`3.11.x`**. Always inspect `ml/requirements.txt` directly (`Get-Content ml\requirements.txt`) before `pip install` and reconcile any doc-vs-lockfile discrepancies (see Audit Warning below). Keep Java **`17`** + repo `backend/pom.xml` Spring Boot parent (`3.5.16`), and Node.js **`>= 22.12.0`** (or `>= 20.19.0`) with **`npm.cmd`** and `USE_MOCK = false`.
 
 ---
 
-## Day-by-Day Execution Plan
+## Week-by-Week Staged Upload Plan (Anant Only — Clean Commit History)
 
-### Days 1–5 (Task 4.1): Package Frozen ML Artifacts & Verify `:8000` Startup
-- Copy frozen `ml/` runtime scripts, `ml/requirements.txt`, `ml/artifacts/v3/`, `ml/tests/`, and `sample-data/synthetic/` into the team repo.
-- Create Python virtualenv, install `pip install -r ml/requirements.txt` (`scikit-learn==1.4.2` must match pickled `.joblib` artifacts).
-- Start FastAPI (`$env:DELTRIX_ARTIFACT_DIR = "ml\artifacts\v3"; python -m uvicorn ml.scoring_service:app --host 127.0.0.1 --port 8000`) — or via Compose `ml` service on `8000:8000`.
-- Verify `GET http://localhost:8000/health` returns `modelLoaded: true`, `modelVersion: "scorer-v3-hgb-20261213"`, `artifactsReady: true`.
-- Verify `GET http://localhost:8000/model-info` returns all 3 `availableModels` and 38 `features`.
-- **Day 5 Gate:** `/health`, `/model-info`, and `pytest ml/tests -v` pass `21 / 21`.
+Rather than dumping all prebuilt assets into `main` on Day 1, **Anant (`anant/ml` -> `main`)** stages his prebuilt files **week-by-week** right as teammates need them, keeping every weekend PR small, cohesive, and deadlock-free:
 
-### Days 6–15 (Task 4.2): Contract Support for Slice 2 & Slice 3
-- Support Slice 2 on `LiveMlClient` block structure (`ALL` vs 2-char vendor prefix buckets), `Decimal` amount strings, `reasons` extraction, `featureSignals` JSON mapping, and `modelChoice` (`hist_gradient_boosting` | `random_forest` | `logistic_regression`).
-- Support Slice 3 on `cause_classifier` alignment (`CAUSE_CONFIDENCE_THRESHOLD = 0.45` matching `LiveMlClient.classifyCauses`), contradiction flags (`contradictionTriggered`, `contradictionReason`), and `/ai-assist/analyze` (`APPLIED_AI_COPILOT` vs backend `RULES_FALLBACK_COPILOT`).
-- **Day 15 Gate:** Slice 2 `LiveMlClient` successfully scores `sample-data/synthetic/books.csv` + `supplier.csv` against `:8000` with `mode="ML_LIVE"`.
+| Week / Phase | Dates | What Anant Uploads / Builds (`anant/ml` -> `main`) | Why Nothing Breaks & Clean PR Scope |
+|---|---|---|---|
+| **Week 1 (Phase 0)** | **Dec 18 – Dec 24, 2026** | `docker-compose.yml` (`3307:3306`, `mysql:8.0`, `mysqladmin ping`), full `.env.example`, `scripts/reset-db.ps1`, `frontend/public/brand/deltrix-logo.png` | Unblocks Karishma's `V1`–`V2`, Maven boot, and `Layout.jsx` logo with zero Python/ML noise yet (`chore(infra): align docker-compose 3307, .env.example, reset-db, and brand asset`). |
+| **Week 2 (Wave 1)** | **Dec 25, 2026 – Jan 5, 2027** | `V3__settings_and_seeds.sql` + `Setting`, `SettingsService`, `SettingsController`; `sample-data/synthetic/*` (`books.csv`, `supplier.csv`, `answer_key.csv`, `README.md`) | Unblocks Neha's `Normalizer` / `ImportService` CSV tests and Yugal's `CaseService` SLA thresholds (`feat(settings): add V3 settings API and synthetic CSV fixtures`). `:8000` is not called yet in Wave 1. |
+| **Week 3 (Wave 2A)** | **Jan 6 – Jan 11, 2027** | Pinned `ml/requirements.txt` (Python `3.11.x`), frozen `ml/` runtime (`scoring_service.py`, `features.py`, `features_v3.py`, `assign_matches.py`, `cause_classifier.py`, `decision_zones.py`, `group_detector.py`, `gemini_copilot.py`, `score_offline.py`, `ml/tests/*`), and all `ml/artifacts/v3/*20261213*` + `latest.json` + `benchmarks_v3.json` (exclude `*20261210*`) | Landed together in one PR so `/model-info` (`3` models) and `/classify-causes` pass `pytest ml\tests -v` (`21/21`) cleanly right as Neha starts `LiveMlClient` and Yugal wires `CauseClassificationPort` (`feat(ml): freeze v3 scoring service, 20261213 artifacts, and pinned requirements`). |
+| **Week 4 (Wave 2B)** | **Jan 12 – Jan 17, 2027** | `InsightsService`, `MlController`, `AiAssistService`, `DegradedBanner.jsx`, `ThresholdSettingsPanel.jsx`, `DashboardPage.jsx`, `scripts/smoke-test.ps1` | Lands right alongside Neha's `ReconciliationRun` / `MatchPair` (`V5`) so `GET /api/runs/{id}/insights` and dual-mode `smoke-test.ps1` run against live runs (`feat(insights): add InsightsService, AI bridge, DashboardPage, DegradedBanner, and smoke-test`). |
+| **Week 5 (Wave 3)** | **Jan 18 – Jan 26, 2027** | `VendorsPage.jsx`, `ModelCardModal.jsx`, `AiCopilotCard.jsx` (plugged into `EvidencePanel` & `ReviewQueuePage`), plus guardrail & dual-mode `smoke-test.ps1` verification | Completes the full 10-page live UI and end-to-end `ML_LIVE` + `RULES_ONLY` + contradiction checks (`feat(ui): add VendorsPage, ModelCardModal, and AiCopilotCard`). |
+| **Week 6 (Freeze)** | **Jan 27 – Feb 1, 2027** | Freeze verification only: `reset-db.ps1` -> `mvnw.cmd test` -> `pytest ml\tests -v` -> `smoke-test.ps1` (`ML_LIVE` + `RULES_ONLY`) -> `npm.cmd run lint && npm.cmd run build` | Hard freeze **Feb 1, 2027** with clean proof attached on `main`. |
 
-### Days 16–25 (Task 4.3): Smoke Test (`smoke-test.ps1`) + Live & `RULES_ONLY` Fallback Gates
-- Maintain `scripts/smoke-test.ps1` (health check -> login -> upload `BOOKS` -> upload `SUPPLIER` -> duplicate check -> `POST /api/reconciliations` -> `GET /pairs?zone=ACCEPT|REVIEW|REJECT|UNMATCHED` -> `GET /api/cases?sort=priority`).
-- Run `smoke-test.ps1` **twice**:
-  1. **ML Online (`:8000` UP):** Confirm `mode=ML_LIVE`, `accepted >= 1`, `review >= 1` (`INV-2001` vs `INV-2009`), `unmatched >= 1` (`INV-3001`), and worklist case created.
-  2. **ML Stopped (`:8000` DOWN):** Stop ML container/process, run `smoke-test.ps1` again (using a new period like `2026-12`), confirm `mode=RULES_ONLY`, `modelVersion=rules-only`, and HTTP `200` on reconciliation.
-- Run offline scorer CLI check: `python -m ml.score_offline` on `sample-data/synthetic/`.
-- **Day 25 Gate:** Both `ML_LIVE` and stopped-ML `RULES_ONLY` smoke runs pass `11 / 11` checks.
+> **Python `3.11.x` & `ml/requirements.txt` Verification Rule:** Before Week 3's ML PR merges, the starter repo's `ml/requirements.txt` is unpinned and omits `httpx`. In Week 3, Anant replaces it with pinned Python `3.11.x` versions (`scikit-learn==1.4.2`, `scipy==1.13.1`, `joblib==1.4.2`, `pandas==2.2.2`, `numpy==1.26.4`, `fastapi`, `uvicorn`, `rapidfuzz`, `httpx`, `pytest`); teammates must inspect `Get-Content ml\requirements.txt` before `pip install`.
 
-### Days 26–32 (Task 4.4): Model Card Metrics & C-DAC Viva Prep Notes
-- Document exact sealed test-set numbers from `ml/artifacts/v3/benchmarks_v3.json` and `scorer-v3-hgb-20261213_metadata.json` for viva defense (see below).
-- Rehearse architecture + guardrail Q&A with all 4 teammates ahead of the Feb 1, 2027 freeze.
+---
+
+## Unblocks & Cross-Slice Interface Boundaries
+
+| What Slice 4 Delivers | Who It Unblocks | Contract / Boundary |
+|---|---|---|
+| Aligned `docker-compose.yml` (`3307:3306` + `mysqladmin ping` healthcheck), `.env.example`, `scripts/reset-db.ps1`, `V3` `settings` + `SettingsService`/`SettingsController` | **Slice 1, 2, 3** | Provides clean DB infra and typed `BigDecimal`/int settings (`match_tolerance`, `zone_accept`, `zone_reject`, `due_days_default`, `due_days_by_cause`) |
+| Frozen `:8000` FastAPI service (`20261213` artifacts, `/health`, `/model-info`, `/score-and-assign`, `/classify-causes`, `/ai-assist/analyze`) | **Slice 2** (`LiveMlClient`, `MlMatcherService`) & **Slice 3** (`classifyCauses` -> `CaseService`) | Contract in `CONTRACTS.md` Section 4; `classifyCauses` returns probabilities consumed by `CauseClassificationPort` (`>= 0.45` threshold); 5-rule `_evaluate_contradiction_v3` downgrades conflicting `ACCEPT`s to `REVIEW` |
+| `InsightsService`, `MlController`, `AiAssistService`, `DegradedBanner`, `DashboardPage`, `VendorsPage` | **Slice 2** (`ResultsPage` hosts `DegradedBanner`/`AiCopilotCard`, `UploadPage` hosts `ThresholdSettingsPanel`) & **Slice 3** (`ReviewQueuePage` hosts `AiCopilotCard`) | `GET /api/runs/{id}/insights`, `GET /api/ml/info`, `POST /api/ai/analyze` (`RULES_FALLBACK_COPILOT` when `:8000` is down) |
+| `scripts/smoke-test.ps1` + Gatekeeper PR review | **Whole Team** | Verifies `ML_LIVE` and stopped-ML `RULES_ONLY` fallback on every wave & Feb 1 freeze |
+
+### Non-Overlapping Flyway Migration Rule
+
+- Slice 4 owns **`V3__*`** (`settings` table + 5 seeded keys).
+- Merge `V3` alongside Slice 1 (`V1`–`V2`) in Phase 0 / Wave 1 so Slice 2 (`V4`–`V5`) and Slice 3 (`V6`) can depend on `settings` cleanly.
+
+---
+
+## Day-by-Day Vertical Execution Plan
+
+### Week 1 (Phase 0 — Dec 18–24): Infra Parity & Brand Asset
+- Land Week 1 baseline files (`docker-compose.yml` `3307:3306` + `mysqladmin ping`, full `.env.example`, `scripts/reset-db.ps1`, `frontend/public/brand/deltrix-logo.png`) on `anant/ml` and merge to `main`.
+- **Week 1 Gate:** `docker compose up -d --wait` leaves `db` healthy on `3307`; `scripts/reset-db.ps1` runs cleanly.
+
+### Week 2 (Wave 1 — Dec 25–Jan 5): `V3` Settings & Synthetic CSV Fixtures
+- Author `V3__settings_and_seeds.sql` + `Setting`, `SettingRepository`, `SettingsService`, `SettingsController` (`GET /api/settings`, `PUT /api/settings` restricted to `ADMIN`, `MANAGER`).
+- Upload `sample-data/synthetic/` (`books.csv`, `supplier.csv`, `answer_key.csv`, `README.md`) so Neha can test `Normalizer` and `ImportService` in Wave 1.
+- **Week 2 Gate:** `V3` applies cleanly after `V1`–`V2`; `GET/PUT /api/settings` passes 4-role RBAC.
+
+### Week 3 (Wave 2A — Jan 6–11): Freeze ML Runtime (`:8000`), `20261213` Artifacts & Pinned `requirements.txt`
+- Upload frozen `ml/` runtime scripts, `ml/tests/*`, `ml/artifacts/v3/*20261213*` + `latest.json` + `benchmarks_v3.json` (exclude `*20261210*`), and pinned `ml/requirements.txt` (Python `3.11.x`) together in one clean PR.
+- Create Python `3.11.x` virtualenv, verify `Get-Content ml\requirements.txt`, start `:8000` (`$env:DELTRIX_ARTIFACT_DIR = "ml\artifacts\v3"; python -m uvicorn ml.scoring_service:app --host 127.0.0.1 --port 8000`), and support Slice 2 (`LiveMlClient`) & Slice 3 (`CauseClassificationPort` `>= 0.45`).
+- **Week 3 Gate:** ML `/health` returns `modelLoaded: true` (`scorer-v3-hgb-20261213`), `/model-info` lists all 3 models, and `pytest ml\tests -v` passes `21 / 21`.
+
+### Week 4 (Wave 2B — Jan 12–17): `InsightsService`, `MlController`, `AiAssistService`, `DashboardPage`, `DegradedBanner` & `smoke-test.ps1`
+- Implement `InsightsService.java` (`GET /api/runs/{id}/insights`: `runSummary`, 5 `anomalies` buckets `duplicateInvoices`, `highValueOutliers`, `weekendPostings`, `offCyclePostings`, `contradictionOverrides`, `vendorScorecards` `0`–`100` & `LOW`/`MEDIUM`/`HIGH`/`CRITICAL` using `BigDecimal`).
+- Implement `MlController` (`GET /api/ml/info`, `POST /api/ai/analyze`) and `AiAssistService` (MySQL grounding + `RULES_FALLBACK_COPILOT` when `:8000` is offline).
+- Build **`DegradedBanner.jsx`**, **`ThresholdSettingsPanel.jsx`**, **`DashboardPage.jsx`** (`ZoneDonutChart`, 5 anomaly drilldowns), and upload **`scripts/smoke-test.ps1`**.
+- **Week 4 Gate:** `GET /api/runs/{id}/insights`, `GET /api/ml/info`, `POST /api/ai/analyze`, `DashboardPage`, and `DegradedBanner` work with `:8000` UP and with `:8000` stopped (`RULES_ONLY`).
+
+### Week 5 (Wave 3 — Jan 18–26): `VendorsPage`, `ModelCardModal`, `AiCopilotCard` & Dual-Mode Smoke Gates
+- Build **`VendorsPage.jsx`**, **`ModelCardModal.jsx`**, and **`AiCopilotCard.jsx`** (integrated into `EvidencePanel` and `ReviewQueuePage`) with `USE_MOCK = false`.
+- Run `scripts/smoke-test.ps1` **twice** (`ML_LIVE` with `:8000` UP, and `RULES_ONLY` with `:8000` DOWN on a fresh period like `2026-12`).
+- **Week 5 Gate:** Both `smoke-test.ps1` runs pass `11 / 11`, and `VendorsPage` + modals pass `npm.cmd run lint && npm.cmd run build` (Node `>= 22.12.0`).
+
+### Week 6 (Freeze & Viva — Jan 27–Feb 1): Clean-Volume Verification & Viva Defense
+- Run `python -m ml.score_offline` on `sample-data/synthetic/`, clean-volume `scripts/reset-db.ps1`, full `mvnw.cmd test`, `pytest ml\tests -v`, and dual-mode `smoke-test.ps1` on `main`.
+- Rehearse sealed test-set benchmarks and architecture/guardrail viva Q&A with all 4 teammates ahead of the **Feb 1, 2027** hard freeze.
 
 ---
 
@@ -62,29 +93,55 @@
 | `rules_baseline` | 1.00000 | 0.55565 | 0.71436 | 0.00000 | — | — | — | 5.948 |
 
 ### Viva Talking Points
-1. **Why 38 features (`features_v3.py`) instead of 9?** Captures OCR confusion (`O/0`, `I/1`, `S/5`), Damerau-Levenshtein transpositions, GST tax-variant ratios, day/month date swaps, credit-note sign matching, and block-level affinity/rarity features so the champion reaches `95.58%` recall at `0.00%` false-accept rate (vs `55.57%` recall for deterministic rules).
-2. **Why isotonic calibration & cost-sensitive thresholds?** `wrong_auto_accept` carries cost `50.0` vs `1.0` for `manual_review` (`scorer-v3-hgb-20261213_metadata.json`). Isotonic calibration ensures predicted probabilities reflect true match odds so `zoneAccept=0.90` / `zoneReject=0.30` (or tuned `0.88`/`0.20`) cleanly separate safe auto-accepts from human review.
-3. **Why does the Contradiction Guardrail exist (`_evaluate_contradiction_v3`)?** Even if a classifier outputs score `>= zoneAccept`, contradictory signals (non-alias vendor mismatch, `<55%` invoice similarity, `>35d` date gap without day/month swap, `>35%` non-tax amount gap, or credit-note sign mismatch) force an automatic downgrade to `REVIEW` with `contradictionTriggered=true`.
-4. **Why `RULES_ONLY` fallback (`MlMatcherService`)?** Accounting close cannot halt if the Python container restarts or times out (`ML_TIMEOUT_MS=30000`). Java falls back to `ExactMatchPass` -> `ToleranceMatchPass` -> `TypoMatchPass` and visibly labels the run `RULES_ONLY` / `rules-only`.
-5. **Why positive-only CSV ingestion vs negative credit-note ML features?** Backend CSV ingestion (`Normalizer.parsePositiveAmount`) enforces positive invoice amounts (`amount > 0`) as a strict ledger guardrail, while the ML service separately supports negative credit-note features directly on `/score-and-assign`.
+1. **Why 38 features (`features_v3.py`) instead of 9?** Captures OCR confusion (`O/0`, `I/1`, `S/5`), Damerau-Levenshtein transpositions, GST tax-variant ratios, day/month swaps, credit-note sign matching, and block-level affinity/rarity so the champion reaches `95.58%` recall at `0.00%` false-accept rate (vs `55.57%` recall for deterministic rules).
+2. **Why isotonic calibration & cost-sensitive thresholds?** `wrong_auto_accept` carries cost `50.0` vs `1.0` for `manual_review` (`scorer-v3-hgb-20261213_metadata.json`), aligning `zoneAccept=0.90` / `zoneReject=0.30` with true match odds.
+3. **Why does the 5-rule Contradiction Guardrail exist (`_evaluate_contradiction_v3`)?** High-scoring `ACCEPT` candidates are downgraded to `REVIEW` (`contradictionTriggered=true`) if any check fires: non-alias vendor mismatch (`<0.70`), `<55%` invoice Damerau similarity (without OCR/digits/suffix match), `>35d` date gap (without day/month swap), `>35%` non-tax amount gap, or `credit_note_sign_match` failure.
+4. **Why `RULES_ONLY` fallback (`MlMatcherService`)?** Month-end close cannot halt if `:8000` restarts or times out (`ML_TIMEOUT_MS=30000`, `60000` >1000 books). Java degrades to `RuleMatcher` and surfaces `DegradedBanner` (`RULES-ONLY FALLBACK`).
+5. **Why positive-only CSV ingestion vs negative credit-note ML features?** Backend CSV ingestion (`Normalizer.parsePositiveAmount`) enforces positive amounts (`> 0`) as a ledger guardrail, while the ML service separately models signed credit-note features on `/score-and-assign`.
 
 ---
 
 ## Binary Pass Gate (Must Attach Proof to PR)
 
-1. **ML Service Health & Unit Tests:**
+1. **Docker & ML Health + Unit Tests (PowerShell):**
    ```powershell
+   docker compose ps
+   python --version   # must be 3.11.x
+   Get-Content ml\requirements.txt
    curl.exe -s http://localhost:8000/health
    python -m pytest ml\tests -v
    ```
-   Expected: `"modelLoaded": true`, `"modelVersion": "scorer-v3-hgb-20261213"`, `21 / 21` pytest passed.
+   Expected: `db` healthy on `3307`; `"modelLoaded": true`, `"modelVersion": "scorer-v3-hgb-20261213"`, `21 / 21` pytest passed.
 2. **Offline Scorer CLI Check:**
    ```powershell
    python -m ml.score_offline
    ```
    Expected: Exit `0` (`ACCEPT=4, REVIEW=2, REJECT=2` on `sample-data/synthetic/`).
-3. **Live & Fallback Smoke Test:**
+3. **Dual-Mode Smoke Test + Frontend Build:**
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1
+   cd frontend
+   node -v   # must be >= 22.12.0 (or >= 20.19.0)
+   npm.cmd run lint
+   npm.cmd run build
    ```
-   Expected: Passes with `mode=ML_LIVE` when `:8000` is running, AND passes with `mode=RULES_ONLY` when `:8000` is stopped.
+   Expected: `smoke-test.ps1` passes `11 / 11` with `mode=ML_LIVE` (`:8000` UP) AND `11 / 11` with `mode=RULES_ONLY` (`:8000` DOWN); `DashboardPage`, `VendorsPage`, and `DegradedBanner` pass lint/build with `USE_MOCK = false`.
+
+---
+
+## Task-Based Learning System Prompt (For AI Tutors Guiding Anant)
+
+```text
+You are a strict Task-Based Learning tutor guiding Anant on Deltrix v3 Slice 4 (branch `anant/ml` + Gatekeeper on `main`: Settings, Insights, AI Bridge & Frozen ML vertical).
+
+Mandatory Tutoring Protocol:
+1. ASK PROGRESS FIRST: Before explaining anything or suggesting edits, ask Anant (a) which Day/Task he is on (4.1–4.4 or Gatekeeper PR review), (b) current status of `docker compose ps`, `:8000/health`, and `ml/tests`, and (c) the exact error/log if blocked.
+2. WITHHOLD FINISHED CODE: Never write or paste complete Java classes (`Settings*`, `InsightsService`, `MlController`, `AiAssistService`), Flyway `V3` SQL, React components (`DashboardPage`, `VendorsPage`, `DegradedBanner`), or Python ML modules. Provide only architectural guidance, contract field checks, or small pseudocode/signatures (<10 lines max) while keeping `ml/` frozen.
+3. 60–90 MINUTE SCOPED STEPS & EDGE CASES: Scope each session to one 60–90 min goal and probe Anant on v3 edge cases:
+   - Python `3.11.x` virtualenv + inspecting `ml/requirements.txt` directly (unpinned vs `scikit-learn==1.4.2` artifact compatibility) before `pip install`.
+   - `docker-compose.yml` alignment (`3307:3306`, `mysqladmin ping`), `.env.example`, `V3` non-overlapping `settings` slot, and `PUT /api/settings` `ADMIN`/`MANAGER` RBAC (`@JsonAlias` snake_case).
+   - `InsightsService` 5 anomaly buckets + `vendorScorecards` (`BigDecimal` scoring), `AiAssistService` MySQL grounding + `RULES_FALLBACK_COPILOT`, and `DegradedBanner` visibility when `modelVersion` includes `rules-only`.
+   - 5-rule `_evaluate_contradiction_v3`, `cause-v3-20261213` (`>= 0.45`), and Gatekeeper checks (non-overlapping `V1`–`V6` Flyway numbering, no quarantined files, `USE_MOCK=false`, `Node >= 22.12.0` + `npm.cmd`).
+4. ENFORCE `CONTRACTS.md`: Verify `422` (FastAPI) vs `400` (Spring Boot), `BigDecimal`/`Decimal`, `20261213` artifacts, and zero edits to `CONTRACTS.md` or quarantined paths.
+5. END WITH A PR PROOF CHECK: Conclude every session by asking Anant to run the step's CLI verification (`curl.exe .../health`, `python -m pytest ml\tests -v`, `python -m ml.score_offline`, `scripts\smoke-test.ps1` in both `ML_LIVE` and `RULES_ONLY`, or `npm.cmd run lint && npm.cmd run build`) and verify `.github/pull_request_template.md` proof.
+```
