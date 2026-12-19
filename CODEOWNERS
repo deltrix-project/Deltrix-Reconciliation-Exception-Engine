@@ -1,9 +1,5 @@
 # Deltrix v3 CODEOWNERS — 4-Way Vertical Cross-Stack Ownership & Gatekeeper Enforcement
-# Verified GitHub organization members:
-#   - Baviskar Anant Rajendra (@arbaviskar02) — Gatekeeper
-#   - Karishma (@shaikhkarishma3420) — Slice 1
-#   - Neha ojha (@Rahojha) — Slice 2
-#   - Yugal Deepak Bari (@yugbari25) — Slice 3
+# Verify @handles match exact GitHub org usernames before enabling "Require review from Code Owners" on `main`.
 #
 # Org Branches:
 #   - main               (protected; weekend PRs only, Gatekeeper review required)
@@ -23,32 +19,7 @@
 /docs/team-rebuild-pack/                                    @arbaviskar02
 /docs/DELTRIX-BLUEPRINT.md                                  @arbaviskar02
 
-# Slice 4 — anant/ml (Frozen ML :8000, 20261213 artifacts, Infra, Settings, Insights & AI Bridge)
-/ml/                                                        @arbaviskar02
-/sample-data/                                               @arbaviskar02
-/docker-compose.yml                                         @arbaviskar02
-/.env.example                                               @arbaviskar02
-/scripts/                                                   @arbaviskar02
-/backend/src/main/resources/db/migration/V3__*              @arbaviskar02
-/backend/src/main/java/com/deltrix/common/Setting.java      @arbaviskar02
-/backend/src/main/java/com/deltrix/common/SettingRepository.java  @arbaviskar02
-/backend/src/main/java/com/deltrix/common/SettingsService.java    @arbaviskar02
-/backend/src/main/java/com/deltrix/common/SettingsController.java @arbaviskar02
-/backend/src/main/java/com/deltrix/matching/InsightsService.java  @arbaviskar02
-/backend/src/main/java/com/deltrix/ml/MlController.java     @arbaviskar02
-/backend/src/main/java/com/deltrix/ml/AiAssistService.java  @arbaviskar02
-/frontend/public/brand/                                     @arbaviskar02
-/frontend/src/api/settings.js                               @arbaviskar02
-/frontend/src/api/ml.js                                     @arbaviskar02
-/frontend/src/api/ai.js                                     @arbaviskar02
-/frontend/src/components/DegradedBanner.jsx                 @arbaviskar02
-/frontend/src/components/ModelCardModal.jsx                 @arbaviskar02
-/frontend/src/components/AiCopilotCard.jsx                  @arbaviskar02
-/frontend/src/components/ThresholdSettingsPanel.jsx         @arbaviskar02
-/frontend/src/pages/DashboardPage.jsx                       @arbaviskar02
-/frontend/src/pages/VendorsPage.jsx                         @arbaviskar02
-
-# Slice 1 — karishma/database (Auth, Users, Clients & RBAC vertical)
+# Slice 1 — karishma/database (Auth, Users, Clients, RBAC & Dashboard vertical)
 /backend/pom.xml                                            @shaikhkarishma3420 @arbaviskar02
 /backend/mvnw                                               @shaikhkarishma3420 @arbaviskar02
 /backend/mvnw.cmd                                           @shaikhkarishma3420 @arbaviskar02
@@ -82,13 +53,13 @@
 /frontend/src/routes/ProtectedRoute.jsx                     @shaikhkarishma3420 @arbaviskar02
 /frontend/src/pages/LoginPage.jsx                           @shaikhkarishma3420 @arbaviskar02
 /frontend/src/pages/AdminUsersPage.jsx                      @shaikhkarishma3420 @arbaviskar02
+/frontend/src/pages/DashboardPage.jsx                       @shaikhkarishma3420 @arbaviskar02
 
 # Slice 2 — neha/backend (Ingestion & Reconciliation Core vertical)
 /backend/src/main/resources/db/migration/V4__*              @Rahojha @arbaviskar02
 /backend/src/main/resources/db/migration/V5__*              @Rahojha @arbaviskar02
 /backend/src/main/java/com/deltrix/imports/                 @Rahojha @arbaviskar02
 /backend/src/main/java/com/deltrix/matching/                @Rahojha @arbaviskar02
-/backend/src/main/java/com/deltrix/matching/InsightsService.java @arbaviskar02
 /backend/src/main/java/com/deltrix/ml/LiveMlClient.java     @Rahojha @arbaviskar02
 /backend/src/main/java/com/deltrix/ml/MlMatcherService.java @Rahojha @arbaviskar02
 /backend/src/main/java/com/deltrix/ml/OfflineMlLoader.java  @Rahojha @arbaviskar02
@@ -103,10 +74,9 @@
 /frontend/src/components/FileUploadForm.jsx                 @Rahojha @arbaviskar02
 /frontend/src/components/EvidencePanel.jsx                  @Rahojha @arbaviskar02
 /frontend/src/pages/UploadPage.jsx                          @Rahojha @arbaviskar02
-/frontend/src/pages/ImportErrorsPage.jsx                    @Rahojha @arbaviskar02
 /frontend/src/pages/ResultsPage.jsx                         @Rahojha @arbaviskar02
 
-# Slice 3 — yugal/frontend (Exceptions, Review & Carry-Over vertical)
+# Slice 3 — yugal/frontend (Exceptions, Review, Carry-Over, Vendors & Import Errors vertical)
 /backend/src/main/resources/db/migration/V6__*              @yugbari25 @arbaviskar02
 /backend/src/main/java/com/deltrix/cases/                   @yugbari25 @arbaviskar02
 /backend/src/test/java/com/deltrix/ReconciliationAndCaseIntegrationTest.java @yugbari25 @arbaviskar02
@@ -118,6 +88,32 @@
 /frontend/src/pages/ReviewQueuePage.jsx                     @yugbari25 @arbaviskar02
 /frontend/src/pages/WorklistPage.jsx                        @yugbari25 @arbaviskar02
 /frontend/src/pages/CaseDetailPage.jsx                      @yugbari25 @arbaviskar02
+/frontend/src/pages/VendorsPage.jsx                         @yugbari25 @arbaviskar02
+/frontend/src/pages/ImportErrorsPage.jsx                    @yugbari25 @arbaviskar02
+
+# Slice 4 — anant/ml (Frozen ML :8000, 20261213 artifacts, Infra, Settings, Insights & AI Bridge)
+# Placed after Slices 1–3 so last-match-wins guarantees sole Gatekeeper ownership of InsightsService.java.
+/ml/                                                        @arbaviskar02
+/sample-data/                                               @arbaviskar02
+/docker-compose.yml                                         @arbaviskar02
+/.env.example                                               @arbaviskar02
+/scripts/                                                   @arbaviskar02
+/backend/src/main/resources/db/migration/V3__*              @arbaviskar02
+/backend/src/main/java/com/deltrix/common/Setting.java      @arbaviskar02
+/backend/src/main/java/com/deltrix/common/SettingRepository.java  @arbaviskar02
+/backend/src/main/java/com/deltrix/common/SettingsService.java    @arbaviskar02
+/backend/src/main/java/com/deltrix/common/SettingsController.java @arbaviskar02
+/backend/src/main/java/com/deltrix/matching/InsightsService.java  @arbaviskar02
+/backend/src/main/java/com/deltrix/ml/MlController.java     @arbaviskar02
+/backend/src/main/java/com/deltrix/ml/AiAssistService.java  @arbaviskar02
+/frontend/public/brand/                                     @arbaviskar02
+/frontend/src/api/settings.js                               @arbaviskar02
+/frontend/src/api/ml.js                                     @arbaviskar02
+/frontend/src/api/ai.js                                     @arbaviskar02
+/frontend/src/components/DegradedBanner.jsx                 @arbaviskar02
+/frontend/src/components/ModelCardModal.jsx                 @arbaviskar02
+/frontend/src/components/AiCopilotCard.jsx                  @arbaviskar02
+/frontend/src/components/ThresholdSettingsPanel.jsx         @arbaviskar02
 
 # Quarantined Paths — MUST NOT be re-added (Gatekeeper @arbaviskar02 blocks any restoration)
 /backend/starter/                                           @arbaviskar02
