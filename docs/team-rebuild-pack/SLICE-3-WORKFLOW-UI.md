@@ -6,7 +6,7 @@
 - **Vertical Scope:**
   - **Tables (`V6`):** `exceptions` (`version INT NOT NULL DEFAULT 0`, `ix_work`), `case_events` (append-only)
   - **Backend (`com.deltrix.cases` + pair decision wiring):** `CaseService` (`@Version` `409 Conflict`, state machine, `BigDecimal` SLA priority), `CarryOverService` (append-only `CLOSURE_PROPOSED`), `CaseController` (`GET /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/events`, `PATCH /api/cases/{id}`), and **pair decision wiring** (`POST /api/pairs/{id}/decision` -> `REJECT` creating `ExceptionCase`)
-  - **Frontend (`frontend/src/pages/`):** `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage` (plus `CaseTimeline`, `NoteForm`, `api/cases.js`, `hooks/useCases.js`, `hooks/useCaseDetail.js`)
+  - **Frontend (`frontend/src/pages/`):** `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage`, `VendorsPage` (consumes Slice 4's `GET /api/runs/{id}/insights`), `ImportErrorsPage` (consumes Slice 2's `GET /api/imports/{id}/errors`), plus `CaseTimeline`, `NoteForm`, `api/cases.js`, `hooks/useCases.js`, `hooks/useCaseDetail.js`
 - **Dependencies:** Slice 1 (`users`, `clients`, JWT/RBAC, `ErrorResponse`, React shell), Slice 2 (`V4`–`V5`, `match_pairs`, `source_records`, `CauseClassificationPort`), & Slice 4 (`V3` `settings`, `SettingsService`, `AiCopilotCard`)
 - **Core Rules:**
   - **Strict No-Code-From-v3 Rule:** Author all Flyway SQL, Java classes, and React components from scratch against [CONTRACTS.md](./CONTRACTS.md) — never copy finished v3 files.
@@ -22,7 +22,7 @@
 | **Implements `createCasesForReconciliation`** (`@Primary CaseCreationPort` via `CaseService`) | **Slice 2** (`ReconciliationService`) | Accepts `(clientId, period, leftoverBooks, leftoverSuppliers, rejectedWithSuppliers)` plus `createCasesForRejectedPair(MatchPair)`. Creates `OPEN` `ExceptionCase` rows (`version=0`, `BigDecimal` `valueAmount`, SLA `dueDate`) + `CREATED` `CaseEvent`. Replaces Slice 2's `@ConditionalOnMissingBean` no-op stub upon merge |
 | **Implements `processCarryOver`** (`@Primary CarryOverPort` via `CarryOverService`) | **Slice 2** (`ReconciliationService`) | Inspects prior-period non-resolved cases (`OPEN`, `INVESTIGATING`, `ESCALATED`) against newer-period records within `match_tolerance`; inserts append-only `CLOSURE_PROPOSED` (`actor_id = NULL`) if none exists yet; **never** mutates `exceptions.status`. Replaces Slice 2's stub upon merge |
 | **Consumes `classifyCauses`** (`CauseClassificationPort`) | **Slice 2** (`LiveMlClient`) & **Slice 4** (`:8000`) | Enriches `ExceptionCause` when probability `>= 0.45` and `!= UNKNOWN`. **Stub:** Until Slice 2/4 are wired in a test/branch, inject a stub returning `Collections.emptyMap()` so `CaseService` falls back cleanly to deterministic causes (`AMOUNT_GAP`, `MISSING_IN_SUPPLIER_DATA`, `MISSING_IN_BOOKS`) |
-| **Consumes `SettingsService` & `/api/users/options`** | **Slice 4** & **Slice 1** | Reads `due_days_default`, `due_days_by_cause`, `match_tolerance`, and active assignee options |
+| **Consumes `SettingsService`, `/api/users/options`, `/api/runs/{id}/insights`, `/api/imports/{id}/errors`** | **Slice 4**, **Slice 1** & **Slice 2** | Reads `due_days_default`, `due_days_by_cause`, `match_tolerance`, active assignee options, vendor scorecards (`VendorsPage`), and import error rows (`ImportErrorsPage`) |
 
 ### Non-Overlapping Flyway Migration Rule
 
@@ -66,12 +66,13 @@
   - Priority/dueDate/age sort (`GET /api/cases?sort=...`), status/cause/SLA/carry-over filters, `CARRY-OVER` & `OVERDUE`/`DUE IN Xd` badges, and assignee lookup (`GET /api/users/options`).
 - **Day 22 Gate:** Disposition a `REVIEW` pair as `REJECT` on `/review` as `REVIEWER`, then confirm the spawned `OPEN` case appears ranked by `priorityScore` on `/worklist`.
 
-### Days 23–28 (Task 3.4): `CaseDetailPage` (`409` Two-Tab UX & `CLOSURE_PROPOSED` Timeline)
+### Days 23–28 (Task 3.4): `CaseDetailPage` (`409` Two-Tab UX & `CLOSURE_PROPOSED` Timeline), `VendorsPage` & `ImportErrorsPage`
 - Build `hooks/useCaseDetail.js`, `components/CaseTimeline.jsx` (append-only `CREATED`, `STATUS_CHANGED`, `OWNER_CHANGED`, `NOTE`, `CLOSURE_PROPOSED` badges), and `components/NoteForm.jsx`.
 - Build live **`CaseDetailPage.jsx`** (`/cases/:id`):
   - Enforces role-aware status controls (`PREPARER` blocked from `RESOLVED_*`, `ADMIN`/`MANAGER` override on `ESCALATED`).
   - Handles HTTP `409 Conflict` with an explicit alert banner and **"Reload Latest"** button so concurrent edits never overwrite silently.
-- **Day 28 Gate:** Open the same case in 2 browser tabs; save in Tab A, then attempt stale save in Tab B -> Tab B renders the `409 Conflict` banner without overwriting Tab A.
+- Build live **`VendorsPage.jsx`** (vendor scorecards & `LOW`/`MEDIUM`/`HIGH`/`CRITICAL` risk tier view consuming Slice 4's `GET /api/runs/{id}/insights`) and **`ImportErrorsPage.jsx`** (field filter + CSV export consuming Slice 2's `GET /api/imports/{id}/errors`).
+- **Day 28 Gate:** Open the same case in 2 browser tabs; save in Tab A, then attempt stale save in Tab B -> Tab B renders the `409 Conflict` banner without overwriting Tab A. Confirm `VendorsPage` and `ImportErrorsPage` render live API data cleanly.
 
 ### Days 29–32 (Task 3.5): Lint, Build & Full Workflow Walkthrough
 - Run `npm.cmd run lint` and `npm.cmd run build` (Node `>= 22.12.0` or `>= 20.19.0`) in `frontend/`.
