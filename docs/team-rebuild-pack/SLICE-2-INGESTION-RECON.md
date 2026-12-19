@@ -6,7 +6,7 @@
 - **Vertical Scope:**
   - **Tables (`V4`–`V5`):** `import_batches`, `source_records`, `import_errors`, `reconciliation_runs`, `match_pairs`
   - **Backend (`com.deltrix.imports`, `com.deltrix.matching`, `com.deltrix.ml`):** `Normalizer`, `ImportService`, `ImportController`, `RuleMatcher` (`ExactMatchPass`, `ToleranceMatchPass`, `TypoMatchPass`), `ReconciliationService`, `ReconciliationController` (`GET /api/reconciliations`, `POST /api/reconciliations`, `GET /api/reconciliations/{id}/pairs?zone=`), `LiveMlClient`, `MlMatcherService` (`ML_LIVE` -> `OfflineMlLoader` -> `RULES_ONLY` fallback)
-  - **Frontend (`frontend/src/pages/`):** `UploadPage`, `ImportErrorsPage`, `ResultsPage` (plus `FileUploadForm`, `EvidencePanel`, `api/imports.js`, `api/reconciliations.js`, `api/pairUtils.js`)
+  - **Frontend (`frontend/src/pages/`):** `UploadPage`, `ResultsPage` (plus `FileUploadForm`, `EvidencePanel`, `api/imports.js`, `api/reconciliations.js`, `api/pairUtils.js`; `ImportErrorsPage` moved to Slice 3 to balance effort across Slices 1–3)
 - **Dependencies:** Slice 1 (`users`, `clients`, JWT/RBAC, `ErrorResponse`, base React shell) & Slice 4 (`V3` `settings` + `SettingsService`, frozen ML `:8000` contract)
 - **Core Rules:**
   - **Strict No-Code-From-v3 Rule:** Author all Flyway SQL, Java classes, and React pages from scratch against [CONTRACTS.md](./CONTRACTS.md) — never copy finished v3 files.
@@ -25,7 +25,7 @@
 | **Calls `processCarryOver`** (`CarryOverPort`) | **Slice 3** (`CarryOverService`) | `ReconciliationService` triggers period carry-over check after persisting pairs. **Stub:** Slice 2 includes a `@ConditionalOnMissingBean(CarryOverPort.class)` no-op stub returning `0` until `@Primary CarryOverService` lands |
 | **Consumes `SettingsService`** | **Slice 4** (Anant) | Reads `match_tolerance`, `zone_accept`, `zone_reject` (`BigDecimal`) for `RuleMatcher` and `LiveMlClient` |
 
-> **Ownership Boundary Note:** `ReconciliationController` hosts `GET /api/reconciliations`, `POST /api/reconciliations`, and `GET /api/reconciliations/{id}/pairs?zone=`. Pair decision wiring (`POST /api/pairs/{id}/decision` -> `REJECT` spawning `ExceptionCase`) is owned by **Yugal (Slice 3)**; `InsightsService`, `MlController`, `AiAssistService`, and `DegradedBanner` are owned by **Anant (Slice 4)**.
+> **Ownership Boundary Note:** `ReconciliationController` hosts `GET /api/reconciliations`, `POST /api/reconciliations`, and `GET /api/reconciliations/{id}/pairs?zone=`. Pair decision wiring (`POST /api/pairs/{id}/decision` -> `REJECT` spawning `ExceptionCase`) and `ImportErrorsPage` (consuming `GET /api/imports/{id}/errors`) are owned by **Yugal (Slice 3)**; `InsightsService`, `MlController`, `AiAssistService`, and `DegradedBanner` are owned exclusively by **Anant (Slice 4)**.
 
 ### Non-Overlapping Flyway Migration Rule
 
@@ -71,12 +71,12 @@
   - Invoke `CaseCreationPort.createCasesForReconciliation(...)` and `CarryOverPort.processCarryOver(...)` (backed by `@ConditionalOnMissingBean` stubs until Slice 3 merges).
 - **Day 21 Gate:** `RuleMatcherTest` + `MlIntegrationTest` pass; `POST /api/reconciliations` returns `mode="ML_LIVE"` with `:8000` UP and gracefully returns `200` `mode="RULES_ONLY"` when `:8000` is stopped.
 
-### Days 22–28 (Task 2.4): React `UploadPage`, `ImportErrorsPage` & `ResultsPage` (`USE_MOCK = false`)
+### Days 22–28 (Task 2.4): React `UploadPage` & `ResultsPage` (`USE_MOCK = false`)
 - Add `frontend/src/api/imports.js`, `api/reconciliations.js`, `api/pairUtils.js`, `components/FileUploadForm.jsx`, `components/EvidencePanel.jsx`, and register routes in `AppRoutes.jsx` + `Layout.jsx`.
 - Build live **`UploadPage.jsx`** (Books/Supplier CSV dropzones with client-side SHA-256 preview, 3-model selector, recent batches list from `GET /api/imports`, trigger `POST /api/reconciliations`; integrates Slice 4's `ThresholdSettingsPanel` slot).
-- Build live **`ImportErrorsPage.jsx`** (`GET /api/imports/{id}/errors`, field filter + CSV export).
 - Build live **`ResultsPage.jsx`** (`/results`, `/results/:id`: 4 tabs `ACCEPT`, `REVIEW`, `REJECT`, `UNMATCHED`, `PAGE_SIZE = 100` pagination, renders Slice 4's `DegradedBanner` when `modelVersion` includes `rules-only`, and `EvidencePanel` side drawer showing Books vs Supplier cards, `CONTRADICTION OVERRIDE` pill/banner, 4 signal cards, top feature contributions, and Slice 4's `AiCopilotCard` slot).
-- **Day 28 Gate:** Log in as `preparer@deltrix.local`, upload `sample-data/synthetic/books.csv` + `supplier.csv` (plus a malformed CSV), inspect `/imports/:id/errors`, run reconciliation, and verify all 4 tabs + `EvidencePanel` on `ResultsPage` against live `:8080`.
+- Note: `ImportErrorsPage.jsx` is owned by **Yugal (Slice 3)** and consumes Slice 2's `GET /api/imports/{id}/errors` endpoint.
+- **Day 28 Gate:** Log in as `preparer@deltrix.local`, upload `sample-data/synthetic/books.csv` + `supplier.csv` (plus a malformed CSV), confirm `GET /api/imports/{id}/errors` returns bad rows for Slice 3's `ImportErrorsPage`, run reconciliation, and verify all 4 tabs + `EvidencePanel` on `ResultsPage` against live `:8080`.
 
 ### Days 29–32 (Task 2.5): Synthetic Benchmark & 50k Batch Performance Verification
 - Run `ImportIntegrationTest`, `MlIntegrationTest`, `ReconciliationAndCaseIntegrationTest` (with Slice 3 stubs/real beans), and `npm.cmd run lint && npm.cmd run build` (Node `>= 22.12.0`).
@@ -106,7 +106,7 @@
    npm.cmd run lint
    npm.cmd run build
    ```
-   Attach screenshots of `UploadPage`, `ImportErrorsPage`, and `ResultsPage` (`EvidencePanel` open, `USE_MOCK = false`).
+   Attach screenshots of `UploadPage` and `ResultsPage` (`EvidencePanel` open, `USE_MOCK = false`).
 
 ---
 
@@ -123,7 +123,7 @@ Mandatory Tutoring Protocol:
    - `Normalizer` rejecting scientific notation (`e`/`E`), scale > 2, `<= 0`, non-ISO dates (`2026-02-30`), BOM stripping, and `BigDecimal` exactness.
    - SHA-256 `uq_batch` idempotency + `DataIntegrityViolationException` race, `JdbcTemplate` `BATCH_SIZE=2000`.
    - 1-to-1 `RuleMatcher` ordering (`SourceRecord.id`), `LiveMlClient` `"ALL"` vs 2-char vendor buckets (`250` blocks / `10,000` records, `60000` ms read timeout >1000 books), `RULES_ONLY` fallback, and `@ConditionalOnMissingBean` stubs for `CaseCreationPort` / `CarryOverPort` + `CauseClassificationPort` (`>= 0.45`).
-   - React `UploadPage`, `ImportErrorsPage`, `ResultsPage` (`UNMATCHED` vs `REJECT` query filtering, `EvidencePanel`, `USE_MOCK = false`, `npm.cmd` on Node >= 22.12.0).
+   - React `UploadPage`, `ResultsPage` (`UNMATCHED` vs `REJECT` query filtering, `EvidencePanel`, `USE_MOCK = false`, `npm.cmd` on Node >= 22.12.0).
 4. ENFORCE `CONTRACTS.md`: Verify `400` (not `422`) on Spring Boot CSV/request validation, exact DTO JSON fields, `DECIMAL(15,2)`/`DECIMAL(5,4)`, and quarantined starter files never referenced.
 5. END WITH A PR PROOF CHECK: Conclude every session by asking Neha to run the step's CLI verification command (`mvnw.cmd test`, `curl.exe` / PowerShell `ML_LIVE` + `RULES_ONLY` check, or `npm.cmd run lint && npm.cmd run build`) and prepare `.github/pull_request_template.md` proof before opening a weekend PR to `main`.
 ```
