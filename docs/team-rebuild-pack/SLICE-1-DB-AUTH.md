@@ -6,7 +6,7 @@
 - **Vertical Scope:**
   - **Tables & Seeds (`V1`–`V2`):** `users` (including `active BOOLEAN NOT NULL DEFAULT TRUE`), `clients`, plus `Acme Retail Ltd` and the 4 seeded demo accounts (`admin@deltrix.local`, `manager@deltrix.local`, `reviewer@deltrix.local`, `preparer@deltrix.local`)
   - **Backend (`com.deltrix.config`, `com.deltrix.security`, `com.deltrix.common`):** `POST /api/auth/login` (`AuthController`, `AuthService`, `AuthDtos`), `JwtAuthFilter`, `JwtService`, `UserPrincipal`, `SecurityConfig` (4-role RBAC), `CorsConfig`, `DeltrixProperties`, `ErrorResponse`, `GlobalExceptionHandler`, `ApiException`, `ClientController`, `AdminController` (`/api/admin/users`, `/api/users/options`), plus base Maven scaffold (`backend/pom.xml`) and canonical `com.deltrix.common` enums
-  - **Frontend (`frontend/`):** React 18 Vite foundation (`USE_MOCK = false`), `LoginPage`, `ProtectedRoute`, `AdminUsersPage`, shared `Layout` & `AppRoutes` shell
+  - **Frontend (`frontend/`):** React 18 Vite foundation (`USE_MOCK = false`), `LoginPage`, `ProtectedRoute`, `AdminUsersPage`, `DashboardPage` (consumes Slice 4's `GET /api/runs/{id}/insights`), shared `Layout` & `AppRoutes` shell
 - **Core Rules:**
   - **Docker-First Runtime:** MySQL `8.0` runs exclusively in `docker compose` on host port **`3307:3306`** (`dbdata` volume). Never install or bind local MySQL on `3306`.
   - **Strict No-Code-From-v3 Rule:** Author all Flyway SQL, Java classes, and React components from scratch against [CONTRACTS.md](./CONTRACTS.md) — never copy finished v3 source files or `V1`–`V4` SQL files.
@@ -21,7 +21,7 @@
 | Healthy Docker `db` (`3307`) + Flyway `V1`–`V2` (`users`, `clients` + seeds) + Maven `backend/pom.xml` | **Whole Team** (canonical DB baseline & Spring Boot parent) |
 | Canonical `com.deltrix.common` enums (`UserRole`, `Source`, `MatchZone`, `CaseStatus`, `ExceptionCause`, `CaseEventType`), `ErrorResponse`, `GlobalExceptionHandler`, `ApiException` | **Slice 2** (Neha), **Slice 3** (Yugal), **Slice 4** (Anant) |
 | `POST /api/auth/login`, `JwtAuthFilter`, 4-role `SecurityConfig`, `ClientController`, `AdminController` (`/api/admin/users`, `/api/users/options`) | **Slice 2/3/4** route protection, assignee dropdowns, and `scripts/smoke-test.ps1` auth tokens |
-| React 18 Vite shell (`USE_MOCK = false`, Axios Bearer client, `Layout`, `AppRoutes`), `LoginPage`, `ProtectedRoute`, `AdminUsersPage` | **Slice 2/3/4** vertical frontend pages plug directly into `AppRoutes` and `Layout` |
+| React 18 Vite shell (`USE_MOCK = false`, Axios Bearer client, `Layout`, `AppRoutes`), `LoginPage`, `ProtectedRoute`, `AdminUsersPage`, `DashboardPage` | **Slice 2/3/4** vertical frontend pages plug directly into `AppRoutes` and `Layout` (`DashboardPage` consumes Slice 4's `GET /api/runs/{id}/insights`) |
 
 ### Non-Overlapping Flyway Migration Rule
 
@@ -63,12 +63,12 @@
   - `GET /api/users/options` (any authenticated user; active users only).
 - **Day 19 Gate:** `REVIEWER` gets `403` on `POST /api/imports`; `PREPARER` gets `403` on `POST /api/pairs/1/decision` and `PUT /api/settings`; `MANAGER` gets `403` on `/api/admin/users`; all return 5-field JSON `ErrorResponse`.
 
-### Days 20–26 (Task 1.4): React 18 Shell + `LoginPage`, `ProtectedRoute` & `AdminUsersPage`
+### Days 20–26 (Task 1.4): React 18 Shell + `LoginPage`, `ProtectedRoute`, `AdminUsersPage` & `DashboardPage`
 - Verify `node -v` is `>= 22.12.0` (or `>= 20.19.0`) and scaffold `frontend/` (`react@18.3.1`, `react-router-dom@7.18.7`, `axios`, `vite@8.4.0`, `eslint`).
 - Implement `frontend/src/api/config.js` (`export const USE_MOCK = false;`, `API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'`) and `client.js` (Bearer header interceptor, `401` -> `/login` redirect, 5-field `normalizeApiError`).
 - Implement `authStorage.js`, `api/auth.js`, `api/clients.js`, `api/admin.js`, `hooks/useAuth.js`, `index.html` + `index.css` + `App.css` theme tokens (`dark`/`light`, `deltrix-logo.png`), minimal `Layout.jsx` + `AppRoutes.jsx`.
-- Build live **`ProtectedRoute.jsx`** (auth + role-gating 403 card), **`LoginPage.jsx`** (email/password + 4-role 1-click demo buttons hitting `POST /api/auth/login`), and **`AdminUsersPage.jsx`** (`ADMIN` only: list, create `201`/`409`, role dropdown, active toggle, self-lockout guard).
-- **Day 26 Gate:** Log in via live `LoginPage` across all 4 roles (`USE_MOCK = false`), verify `PREPARER` sees 403 card on `/admin/users`, and verify `ADMIN` can create and toggle a user on `AdminUsersPage`.
+- Build live **`ProtectedRoute.jsx`** (auth + role-gating 403 card), **`LoginPage.jsx`** (email/password + 4-role 1-click demo buttons hitting `POST /api/auth/login`), **`AdminUsersPage.jsx`** (`ADMIN` only: list, create `201`/`409`, role dropdown, active toggle, self-lockout guard), and **`DashboardPage.jsx`** (run summary, `ZoneDonutChart`, and 5 anomaly drilldowns consuming Slice 4's `GET /api/runs/{id}/insights`).
+- **Day 26 Gate:** Log in via live `LoginPage` across all 4 roles (`USE_MOCK = false`), verify `PREPARER` sees 403 card on `/admin/users`, verify `ADMIN` can create and toggle a user on `AdminUsersPage`, and verify `DashboardPage` renders live run summary data when Slice 4's insights endpoint is available.
 
 ### Days 27–32 (Task 1.5): Clean Volume Reset, Integration Tests & Build Verification
 - Run clean-volume reset (`docker compose down -v && docker compose up -d --wait`) and verify `V1`–`V2` (plus `main` migrations once merged) pass `ddl-auto=validate`.
