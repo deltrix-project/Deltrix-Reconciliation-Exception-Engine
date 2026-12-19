@@ -19,7 +19,80 @@
 /docs/team-rebuild-pack/                                    @arbaviskar02
 /docs/DELTRIX-BLUEPRINT.md                                  @arbaviskar02
 
+# Slice 1 — karishma/database (Auth, Users, Clients, RBAC & Dashboard vertical)
+/backend/pom.xml                                            @shaikhkarishma3420 @arbaviskar02
+/backend/mvnw                                               @shaikhkarishma3420 @arbaviskar02
+/backend/mvnw.cmd                                           @shaikhkarishma3420 @arbaviskar02
+/backend/.mvn/                                              @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/resources/application.properties          @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/resources/db/migration/V1__*              @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/resources/db/migration/V2__*              @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/BackendApplication.java  @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/config/                  @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/security/                @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/common/Client*           @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/common/UserRole.java     @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/common/Source.java       @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/common/MatchZone.java    @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/common/CaseStatus.java   @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/common/ExceptionCause.java @shaikhkarishma3420 @arbaviskar02
+/backend/src/main/java/com/deltrix/common/CaseEventType.java  @shaikhkarishma3420 @arbaviskar02
+/backend/src/test/java/com/deltrix/BackendApplicationTests.java      @shaikhkarishma3420 @arbaviskar02
+/backend/src/test/java/com/deltrix/DatabaseLayerIntegrationTest.java @shaikhkarishma3420 @arbaviskar02
+/backend/src/test/java/com/deltrix/SecurityIntegrationTest.java      @shaikhkarishma3420 @arbaviskar02
+/frontend/package.json                                      @shaikhkarishma3420 @arbaviskar02
+/frontend/vite.config.js                                    @shaikhkarishma3420 @arbaviskar02
+/frontend/index.html                                        @shaikhkarishma3420 @arbaviskar02
+/frontend/src/api/config.js                                 @shaikhkarishma3420 @arbaviskar02
+/frontend/src/api/client.js                                 @shaikhkarishma3420 @arbaviskar02
+/frontend/src/api/auth.js                                   @shaikhkarishma3420 @arbaviskar02
+/frontend/src/api/authStorage.js                            @shaikhkarishma3420 @arbaviskar02
+/frontend/src/api/clients.js                                @shaikhkarishma3420 @arbaviskar02
+/frontend/src/api/admin.js                                  @shaikhkarishma3420 @arbaviskar02
+/frontend/src/hooks/useAuth.js                              @shaikhkarishma3420 @arbaviskar02
+/frontend/src/routes/ProtectedRoute.jsx                     @shaikhkarishma3420 @arbaviskar02
+/frontend/src/pages/LoginPage.jsx                           @shaikhkarishma3420 @arbaviskar02
+/frontend/src/pages/AdminUsersPage.jsx                      @shaikhkarishma3420 @arbaviskar02
+/frontend/src/pages/DashboardPage.jsx                       @shaikhkarishma3420 @arbaviskar02
+
+# Slice 2 — neha/backend (Ingestion & Reconciliation Core vertical)
+/backend/src/main/resources/db/migration/V4__*              @Rahojha @arbaviskar02
+/backend/src/main/resources/db/migration/V5__*              @Rahojha @arbaviskar02
+/backend/src/main/java/com/deltrix/imports/                 @Rahojha @arbaviskar02
+/backend/src/main/java/com/deltrix/matching/                @Rahojha @arbaviskar02
+/backend/src/main/java/com/deltrix/ml/LiveMlClient.java     @Rahojha @arbaviskar02
+/backend/src/main/java/com/deltrix/ml/MlMatcherService.java @Rahojha @arbaviskar02
+/backend/src/main/java/com/deltrix/ml/OfflineMlLoader.java  @Rahojha @arbaviskar02
+/backend/src/main/java/com/deltrix/ml/MlDtos.java           @Rahojha @arbaviskar02
+/backend/src/test/java/com/deltrix/ImportIntegrationTest.java @Rahojha @arbaviskar02
+/backend/src/test/java/com/deltrix/MlIntegrationTest.java   @Rahojha @arbaviskar02
+/backend/src/test/java/com/deltrix/imports/                 @Rahojha @arbaviskar02
+/backend/src/test/java/com/deltrix/matching/                @Rahojha @arbaviskar02
+/frontend/src/api/imports.js                                @Rahojha @arbaviskar02
+/frontend/src/api/reconciliations.js                        @Rahojha @arbaviskar02
+/frontend/src/api/pairUtils.js                              @Rahojha @arbaviskar02
+/frontend/src/components/FileUploadForm.jsx                 @Rahojha @arbaviskar02
+/frontend/src/components/EvidencePanel.jsx                  @Rahojha @arbaviskar02
+/frontend/src/pages/UploadPage.jsx                          @Rahojha @arbaviskar02
+/frontend/src/pages/ResultsPage.jsx                         @Rahojha @arbaviskar02
+
+# Slice 3 — yugal/frontend (Exceptions, Review, Carry-Over, Vendors & Import Errors vertical)
+/backend/src/main/resources/db/migration/V6__*              @yugbari25 @arbaviskar02
+/backend/src/main/java/com/deltrix/cases/                   @yugbari25 @arbaviskar02
+/backend/src/test/java/com/deltrix/ReconciliationAndCaseIntegrationTest.java @yugbari25 @arbaviskar02
+/frontend/src/api/cases.js                                  @yugbari25 @arbaviskar02
+/frontend/src/hooks/useCases.js                             @yugbari25 @arbaviskar02
+/frontend/src/hooks/useCaseDetail.js                        @yugbari25 @arbaviskar02
+/frontend/src/components/CaseTimeline.jsx                   @yugbari25 @arbaviskar02
+/frontend/src/components/NoteForm.jsx                       @yugbari25 @arbaviskar02
+/frontend/src/pages/ReviewQueuePage.jsx                     @yugbari25 @arbaviskar02
+/frontend/src/pages/WorklistPage.jsx                        @yugbari25 @arbaviskar02
+/frontend/src/pages/CaseDetailPage.jsx                      @yugbari25 @arbaviskar02
+/frontend/src/pages/VendorsPage.jsx                         @yugbari25 @arbaviskar02
+/frontend/src/pages/ImportErrorsPage.jsx                    @yugbari25 @arbaviskar02
+
 # Slice 4 — anant/ml (Frozen ML :8000, 20261213 artifacts, Infra, Settings, Insights & AI Bridge)
+# Placed after Slices 1–3 so last-match-wins guarantees sole Gatekeeper ownership of InsightsService.java.
 /ml/                                                        @arbaviskar02
 /sample-data/                                               @arbaviskar02
 /docker-compose.yml                                         @arbaviskar02
@@ -41,79 +114,6 @@
 /frontend/src/components/ModelCardModal.jsx                 @arbaviskar02
 /frontend/src/components/AiCopilotCard.jsx                  @arbaviskar02
 /frontend/src/components/ThresholdSettingsPanel.jsx         @arbaviskar02
-/frontend/src/pages/DashboardPage.jsx                       @arbaviskar02
-/frontend/src/pages/VendorsPage.jsx                         @arbaviskar02
-
-# Slice 1 — karishma/database (Auth, Users, Clients & RBAC vertical)
-/backend/pom.xml                                            @karishma @arbaviskar02
-/backend/mvnw                                               @karishma @arbaviskar02
-/backend/mvnw.cmd                                           @karishma @arbaviskar02
-/backend/.mvn/                                              @karishma @arbaviskar02
-/backend/src/main/resources/application.properties          @karishma @arbaviskar02
-/backend/src/main/resources/db/migration/V1__*              @karishma @arbaviskar02
-/backend/src/main/resources/db/migration/V2__*              @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/BackendApplication.java  @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/config/                  @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/security/                @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/common/Client*           @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/common/UserRole.java     @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/common/Source.java       @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/common/MatchZone.java    @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/common/CaseStatus.java   @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/common/ExceptionCause.java @karishma @arbaviskar02
-/backend/src/main/java/com/deltrix/common/CaseEventType.java  @karishma @arbaviskar02
-/backend/src/test/java/com/deltrix/BackendApplicationTests.java      @karishma @arbaviskar02
-/backend/src/test/java/com/deltrix/DatabaseLayerIntegrationTest.java @karishma @arbaviskar02
-/backend/src/test/java/com/deltrix/SecurityIntegrationTest.java      @karishma @arbaviskar02
-/frontend/package.json                                      @karishma @arbaviskar02
-/frontend/vite.config.js                                    @karishma @arbaviskar02
-/frontend/index.html                                        @karishma @arbaviskar02
-/frontend/src/api/config.js                                 @karishma @arbaviskar02
-/frontend/src/api/client.js                                 @karishma @arbaviskar02
-/frontend/src/api/auth.js                                   @karishma @arbaviskar02
-/frontend/src/api/authStorage.js                            @karishma @arbaviskar02
-/frontend/src/api/clients.js                                @karishma @arbaviskar02
-/frontend/src/api/admin.js                                  @karishma @arbaviskar02
-/frontend/src/hooks/useAuth.js                              @karishma @arbaviskar02
-/frontend/src/routes/ProtectedRoute.jsx                     @karishma @arbaviskar02
-/frontend/src/pages/LoginPage.jsx                           @karishma @arbaviskar02
-/frontend/src/pages/AdminUsersPage.jsx                      @karishma @arbaviskar02
-
-# Slice 2 — neha/backend (Ingestion & Reconciliation Core vertical)
-/backend/src/main/resources/db/migration/V4__*              @neha @arbaviskar02
-/backend/src/main/resources/db/migration/V5__*              @neha @arbaviskar02
-/backend/src/main/java/com/deltrix/imports/                 @neha @arbaviskar02
-/backend/src/main/java/com/deltrix/matching/                @neha @arbaviskar02
-/backend/src/main/java/com/deltrix/matching/InsightsService.java @arbaviskar02
-/backend/src/main/java/com/deltrix/ml/LiveMlClient.java     @neha @arbaviskar02
-/backend/src/main/java/com/deltrix/ml/MlMatcherService.java @neha @arbaviskar02
-/backend/src/main/java/com/deltrix/ml/OfflineMlLoader.java  @neha @arbaviskar02
-/backend/src/main/java/com/deltrix/ml/MlDtos.java           @neha @arbaviskar02
-/backend/src/test/java/com/deltrix/ImportIntegrationTest.java @neha @arbaviskar02
-/backend/src/test/java/com/deltrix/MlIntegrationTest.java   @neha @arbaviskar02
-/backend/src/test/java/com/deltrix/imports/                 @neha @arbaviskar02
-/backend/src/test/java/com/deltrix/matching/                @neha @arbaviskar02
-/frontend/src/api/imports.js                                @neha @arbaviskar02
-/frontend/src/api/reconciliations.js                        @neha @arbaviskar02
-/frontend/src/api/pairUtils.js                              @neha @arbaviskar02
-/frontend/src/components/FileUploadForm.jsx                 @neha @arbaviskar02
-/frontend/src/components/EvidencePanel.jsx                  @neha @arbaviskar02
-/frontend/src/pages/UploadPage.jsx                          @neha @arbaviskar02
-/frontend/src/pages/ImportErrorsPage.jsx                    @neha @arbaviskar02
-/frontend/src/pages/ResultsPage.jsx                         @neha @arbaviskar02
-
-# Slice 3 — yugal/frontend (Exceptions, Review & Carry-Over vertical)
-/backend/src/main/resources/db/migration/V6__*              @yugal @arbaviskar02
-/backend/src/main/java/com/deltrix/cases/                   @yugal @arbaviskar02
-/backend/src/test/java/com/deltrix/ReconciliationAndCaseIntegrationTest.java @yugal @arbaviskar02
-/frontend/src/api/cases.js                                  @yugal @arbaviskar02
-/frontend/src/hooks/useCases.js                             @yugal @arbaviskar02
-/frontend/src/hooks/useCaseDetail.js                        @yugal @arbaviskar02
-/frontend/src/components/CaseTimeline.jsx                   @yugal @arbaviskar02
-/frontend/src/components/NoteForm.jsx                       @yugal @arbaviskar02
-/frontend/src/pages/ReviewQueuePage.jsx                     @yugal @arbaviskar02
-/frontend/src/pages/WorklistPage.jsx                        @yugal @arbaviskar02
-/frontend/src/pages/CaseDetailPage.jsx                      @yugal @arbaviskar02
 
 # Quarantined Paths — MUST NOT be re-added (Gatekeeper @arbaviskar02 blocks any restoration)
 /backend/starter/                                           @arbaviskar02

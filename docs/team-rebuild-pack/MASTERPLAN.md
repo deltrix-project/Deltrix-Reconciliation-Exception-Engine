@@ -40,10 +40,10 @@
 
 | Member | Branch | Vertical Domain | Tables & Seeds | Backend Modules | Frontend Pages / Components |
 |---|---|---|---|---|---|
-| **Karishma** | `karishma/database` | **Auth, Users & RBAC** (Slice 1) | `users`, `clients` (`V1`–`V2` + seeds) | `POST /api/auth/login`, `JwtAuthFilter`, `SecurityConfig`, `ErrorResponse`, `GlobalExceptionHandler`, `ClientController`, `AdminController` (`/api/admin/users`, `/api/users/options`) | `LoginPage`, `ProtectedRoute`, `AdminUsersPage` (+ Wave 1 React shell/router setup) |
-| **Neha** | `neha/backend` | **Ingestion & Reconciliation Core** (Slice 2) | `import_batches`, `source_records`, `import_errors`, `reconciliation_runs`, `match_pairs` (`V4`–`V5`) | `Normalizer`, `ImportService`, `ImportController`, `RuleMatcher`, `ReconciliationService`, `ReconciliationController`, `LiveMlClient`, `MlMatcherService` | `UploadPage`, `ImportErrorsPage`, `ResultsPage` (with `EvidencePanel`) |
-| **Yugal** | `yugal/frontend` | **Exceptions, Review & Carry-Over** (Slice 3) | `exceptions`, `case_events` (`V6`) | `CaseService` (`@Version` `409`, state machine, SLA priority), `CarryOverService` (`CLOSURE_PROPOSED`), `CaseController`, pair decision wiring (`POST /api/pairs/{id}/decision`) | `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage` |
-| **Anant** | `anant/ml` (Gatekeeper) | **Settings, Insights, AI Bridge & Frozen ML** (Slice 4) | `settings` (`V3` + seed keys) | `SettingsService`, `SettingsController`, `InsightsService`, `MlController`, `AiAssistService` | `DashboardPage`, `VendorsPage`, `DegradedBanner` (+ `ModelCardModal`, `AiCopilotCard`, `ThresholdSettingsPanel`) |
+| **Karishma** | `karishma/database` | **Auth, Users, Clients, RBAC & Dashboard** (Slice 1) | `users`, `clients` (`V1`–`V2` + seeds) | `POST /api/auth/login`, `JwtAuthFilter`, `SecurityConfig`, `ErrorResponse`, `GlobalExceptionHandler`, `ClientController`, `AdminController` (`/api/admin/users`, `/api/users/options`) | `LoginPage`, `ProtectedRoute`, `AdminUsersPage`, `DashboardPage` (+ Wave 1 React shell/router setup) |
+| **Neha** | `neha/backend` | **Ingestion & Reconciliation Core** (Slice 2) | `import_batches`, `source_records`, `import_errors`, `reconciliation_runs`, `match_pairs` (`V4`–`V5`) | `Normalizer`, `ImportService`, `ImportController`, `RuleMatcher`, `ReconciliationService`, `ReconciliationController`, `LiveMlClient`, `MlMatcherService` | `UploadPage`, `ResultsPage` (with `EvidencePanel`) |
+| **Yugal** | `yugal/frontend` | **Exceptions, Review, Carry-Over, Vendors & Import Errors** (Slice 3) | `exceptions`, `case_events` (`V6`) | `CaseService` (`@Version` `409`, state machine, SLA priority), `CarryOverService` (`CLOSURE_PROPOSED`), `CaseController`, pair decision wiring (`POST /api/pairs/{id}/decision`) | `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage`, `VendorsPage`, `ImportErrorsPage` |
+| **Anant** | `anant/ml` (Gatekeeper) | **Settings, Insights, AI Bridge & Frozen ML** (Slice 4) | `settings` (`V3` + seed keys) | `Settings*` (`Setting`, `SettingRepository`, `SettingsService`, `SettingsController`), `InsightsService`, `MlController`, `AiAssistService` | `DegradedBanner`, `ModelCardModal`, `AiCopilotCard`, `ThresholdSettingsPanel` (+ frozen `/ml/`, infra, `sample-data/`, `scripts/`) |
 
 ---
 
@@ -55,7 +55,7 @@
 | - V1-V2: users, clients + 4-role seeds (ADMIN/MANAGER/REVIEWER/PREPARER)    |
 | - Spring Boot: AuthController, JwtAuthFilter, SecurityConfig, ErrorResponse |
 | - ClientController, AdminController (/api/admin/users, /api/users/options)  |
-| - React: LoginPage, ProtectedRoute, AdminUsersPage                          |
+| - React: LoginPage, ProtectedRoute, AdminUsersPage, DashboardPage           |
 +--------------------------------------+--------------------------------------+
                                        |
                Provides JWT/RBAC, ErrorResponse, Client & User options
@@ -65,7 +65,7 @@
 | - V3: settings + 5 seed keys | SettingsService, SettingsController          |
 | - Frozen ml/ (:8000, 20261213, 5-rule contradiction guardrail)              |
 | - InsightsService, MlController, AiAssistService                            |
-| - React: DashboardPage, VendorsPage, DegradedBanner                         |
+| - React: DegradedBanner, ModelCardModal, AiCopilotCard, ThresholdSettings   |
 | - Infra: docker-compose.yml (3307:3306), .env.example, reset-db, smoke-test |
 +-----------------+------------------------------------+----------------------+
                   |                                    ^
@@ -78,7 +78,7 @@
 |          reconciliation_runs, match_pairs                                   |
 | - Normalizer, ImportService, ImportController, RuleMatcher                  |
 | - ReconciliationService, ReconciliationController, LiveMlClient, MlMatcher  |
-| - React: UploadPage, ImportErrorsPage, ResultsPage                          |
+| - React: UploadPage, ResultsPage                                            |
 +--------------------------------------+--------------------------------------+
                                        |
                Calls CaseCreationPort & CarryOverPort;
@@ -89,7 +89,7 @@
 | - V6: exceptions, case_events (append-only)                                 |
 | - CaseService (@Version 409, state machine, SLA priority), CarryOverService |
 | - CaseController + pair decision wiring (POST /api/pairs/{id}/decision)     |
-| - React: ReviewQueuePage, WorklistPage, CaseDetailPage                      |
+| - React: ReviewQueuePage, WorklistPage, CaseDetailPage, Vendors, ImportErrs |
 +-----------------------------------------------------------------------------+
 ```
 
@@ -129,8 +129,8 @@ Budgeted for **~30–35 active 1-hour weekday sessions** across 5 phases (accoun
 |---|---|---|---|
 | **Phase 0: Setup & Freeze (Week 1)** | **Dec 18 – Dec 24, 2026** | **Anant (Week 1 Infra):** Land aligned `docker-compose.yml` (`3307:3306`), `.env.example`, `scripts/reset-db.ps1`, `frontend/public/brand/deltrix-logo.png` into `main`<br>**Karishma:** Scaffold `backend/pom.xml` (Java `17`, Spring Boot `3.5.16`) & `V1`–`V2`<br>**Neha/Yugal:** Verify Docker `3307`, Node `>= 22.12.0`, Java `17` | `docker compose ps` shows `db` healthy on `3307`; `reset-db.ps1` runs cleanly; empty Spring Boot app boots with `V1`–`V2` applied |
 | **Wave 1: Vertical Foundations (Week 2)** | **Dec 25, 2026 – Jan 5, 2027** | **S1 (Karishma):** `User`/`Client`, JWT login, 4-role `SecurityConfig`, `ErrorResponse`, `LoginPage` + `ProtectedRoute`<br>**S2 (Neha):** `V4` + `Normalizer` + `ImportService` (SHA-256 + `import_errors`)<br>**S3 (Yugal):** `V6` (`exceptions`, `case_events`) + `CaseService` skeleton + `CaseCreationPort` contract<br>**S4 (Anant Week 2):** `V3` (`settings`), `SettingsService`/`SettingsController`, `sample-data/synthetic/*` | 4-role login returns JWT + live `LoginPage` works; `POST /api/imports` persists synthetic CSV rows + `import_errors` + `duplicate: true`; `GET/PUT /api/settings` passes RBAC |
-| **Wave 2: Core Engine & Vertical UIs (Weeks 3–4)** | **Jan 6 – Jan 17, 2027** | **S1 (Karishma):** `ClientController`, `AdminController`, `AdminUsersPage`<br>**S2 (Neha):** `V5`, `RuleMatcher`, `LiveMlClient`, `MlMatcherService`, `ReconciliationService`, `UploadPage`, `ImportErrorsPage`, `ResultsPage`<br>**S3 (Yugal):** `CaseService` (`@Version` `409`, SLA priority), `CarryOverService`, `CaseController`, pair decision wiring<br>**S4 (Anant Week 3–4):** Wk3 frozen `ml/` (`:8000`, `20261213` artifacts, `ml/tests/*`, pinned `ml/requirements.txt`); Wk4 `InsightsService`, `MlController`, `AiAssistService`, `DegradedBanner`, `DashboardPage`, `scripts/smoke-test.ps1` | ML `/health` (`modelLoaded: true`) + `pytest` (`21/21`); `POST /api/reconciliations` runs in `ML_LIVE` and degrades to `RULES_ONLY` with `DegradedBanner`; `DashboardPage` & `AdminUsersPage` work live |
-| **Wave 3: Full Vertical Wiring & Concurrency (Week 5)** | **Jan 18 – Jan 26, 2027** | **S1 (Karishma):** `DatabaseLayerIntegrationTest` + `SecurityIntegrationTest`<br>**S2 (Neha):** `ImportIntegrationTest`, `MlIntegrationTest`, `EvidencePanel`, 50k batch perf check<br>**S3 (Yugal):** `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage` (`409 Conflict` UX, `CLOSURE_PROPOSED` timeline)<br>**S4 (Anant Week 5):** `VendorsPage`, `ModelCardModal`, `AiCopilotCard`, contradiction guardrail & dual-mode `smoke-test.ps1` | Two-tab `PATCH /api/cases/{id}` triggers `409 Conflict`; Period-2 carry-over emits `CLOSURE_PROPOSED`; all 10 routes pass `npm.cmd run lint` and `npm.cmd run build` (`USE_MOCK=false`) |
+| **Wave 2: Core Engine & Vertical UIs (Weeks 3–4)** | **Jan 6 – Jan 17, 2027** | **S1 (Karishma):** `ClientController`, `AdminController`, `AdminUsersPage`, `DashboardPage`<br>**S2 (Neha):** `V5`, `RuleMatcher`, `LiveMlClient`, `MlMatcherService`, `ReconciliationService`, `UploadPage`, `ResultsPage`<br>**S3 (Yugal):** `CaseService` (`@Version` `409`, SLA priority), `CarryOverService`, `CaseController`, pair decision wiring<br>**S4 (Anant Week 3–4):** Wk3 frozen `ml/` (`:8000`, `20261213` artifacts, `ml/tests/*`, pinned `ml/requirements.txt`); Wk4 `InsightsService`, `MlController`, `AiAssistService`, `DegradedBanner`, `ThresholdSettingsPanel`, `scripts/smoke-test.ps1` | ML `/health` (`modelLoaded: true`) + `pytest` (`21/21`); `POST /api/reconciliations` runs in `ML_LIVE` and degrades to `RULES_ONLY` with `DegradedBanner`; `DashboardPage` & `AdminUsersPage` work live |
+| **Wave 3: Full Vertical Wiring & Concurrency (Week 5)** | **Jan 18 – Jan 26, 2027** | **S1 (Karishma):** `DatabaseLayerIntegrationTest` + `SecurityIntegrationTest`<br>**S2 (Neha):** `ImportIntegrationTest`, `MlIntegrationTest`, `EvidencePanel`, 50k batch perf check<br>**S3 (Yugal):** `ReviewQueuePage`, `WorklistPage`, `CaseDetailPage` (`409 Conflict` UX, `CLOSURE_PROPOSED` timeline), `VendorsPage`, `ImportErrorsPage`<br>**S4 (Anant Week 5):** `ModelCardModal`, `AiCopilotCard`, contradiction guardrail & dual-mode `smoke-test.ps1` | Two-tab `PATCH /api/cases/{id}` triggers `409 Conflict`; Period-2 carry-over emits `CLOSURE_PROPOSED`; all 10 routes pass `npm.cmd run lint` and `npm.cmd run build` (`USE_MOCK=false`) |
 | **Freeze & Viva Prep (Week 6)** | **Jan 27 – Feb 1, 2027** | **Hard code freeze Feb 1, 2027.** Clean-volume `reset-db.ps1`, full `smoke-test.ps1` (`ML_LIVE` + `RULES_ONLY`), 4-role browser walkthrough, viva Q&A rehearsal | Clean volume -> `V1`–`V6` -> `smoke-test.ps1` (`11/11` both modes) + `mvnw.cmd test` + `pytest` + `vite build` all pass on `main` |
 
 ---

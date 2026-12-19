@@ -1,41 +1,54 @@
-# Java
-*.class
-*.jar
-*.war
-*.nar
-*.ear
-*.ctxt
-.mtj.tmp/
-hs_err_pid*
-replay_pid*
-
-# Node.js / React
-node_modules/
-
-# Python
-.venv/
-__pycache__/
-*.py[cod]
-*.joblib
-
-# Build outputs
 target/
-
-# Environment and secrets
+backend/target/
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+.venv/
+ml/.venv/
+__pycache__/
+ml/__pycache__/
+.pytest_cache/
 .env
-
-# Logs
 *.log
-
-# IDE settings
 .idea/
 .vscode/
-
-# Project-specific generated data
 uploads/
 ml/data/
+*.joblib
+!ml/artifacts/v3/*.joblib
+!ml/artifacts/v3/*.json
+# Secrets & local env
+.env
+*.env.local
 
-# Archives
-*.zip
-*.tar.gz
-*.rar
+# Node / React
+frontend/node_modules/
+frontend/dist/
+
+# Java / Maven
+backend/target/
+
+# Python / ML
+ml/.venv/
+ml/__pycache__/
+*.pyc
+ml/data/
+.pytest_cache/
+# Secrets & local env
+.env
+*.env.local
+
+# Node / React
+frontend/node_modules/
+frontend/dist/
+
+# Java / Maven
+backend/target/
+
+# Python / ML
+ml/.venv/
+ml/__pycache__/
+*.pyc
+ml/data/
+.pytest_cache/
