@@ -1,0 +1,11 @@
+books_id,supplier_id,truth,scenario
+1,10001,match,clean
+2,10002,match,format_variant
+3,10003,match,rounding
+4,10004,match,date_shift
+5,10005,match,typo_invoice
+6,10006,match,amount_gap
+7,10007,no_partner,lookalike
+8,,no_partner,missing_supplier
+,20001,no_partner,supplier_only
+,30001,no_partner,duplicate_supplier
