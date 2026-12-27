@@ -1,0 +1,131 @@
+{
+  "model_version": "M08-logistic-v1",
+  "training_date": "2026-12-09",
+  "algorithm": "scikit-learn LogisticRegression",
+  "scikit_learn_version": "1.9.1",
+  "feature_names": [
+    "invoice_similarity",
+    "invoice_exact",
+    "amount_gap_fraction",
+    "amount_gap_rupees",
+    "date_gap_days",
+    "vendor_exact",
+    "vendor_one_char_off",
+    "vendor_different",
+    "same_period"
+  ],
+  "trained_on": "train split only",
+  "evaluated_on": "validation split only",
+  "test_split_used": false,
+  "seed": 42,
+  "negative_sampling": {
+    "same_vendor_negatives_per_book": 3,
+    "explicit_lookalike_negatives_included": true,
+    "duplicate_supplier_negatives_included": true
+  },
+  "pair_counts": {
+    "training": {
+      "total": 138890,
+      "positive": 32856,
+      "negative": 106034
+    },
+    "validation": {
+      "total": 29781,
+      "positive": 7043,
+      "negative": 22738
+    }
+  },
+  "comparison": {
+    "binary_threshold": 0.5,
+    "rules": {
+      "true_positives": 6184,
+      "false_positives": 0,
+      "false_negatives": 859,
+      "precision": 1.0,
+      "recall": 0.8780349282976004
+    },
+    "logistic_regression": {
+      "true_positives": 7043,
+      "false_positives": 6,
+      "false_negatives": 0,
+      "precision": 0.9991488154348135,
+      "recall": 1.0
+    },
+    "rules_review_pair_rate": 0.016251972734293678,
+    "model_provisional_zone_review_pair_rate": 0.00010073536818777072,
+    "model_provisional_zones": {
+      "accept_threshold": 0.9,
+      "reject_threshold": 0.3,
+      "accepted_pair_count": 7049,
+      "reviewed_pair_count": 3,
+      "rejected_pair_count": 22729,
+      "auto_accept_precision": 0.9991488154348135,
+      "auto_accept_recall": 1.0,
+      "coverage": 0.9998992646318122,
+      "review_rate": 0.00010073536818777072
+    }
+  },
+  "decision_policy": {
+    "accept_threshold": 0.9,
+    "reject_threshold": 0.3,
+    "minimum_auto_accept_precision_target": 0.995,
+    "selected_on": "validation split",
+    "test_split_used": false
+  },
+  "optional_gradient_boosting": {
+    "model_version": "M09-hist-gradient-boosting-v1",
+    "algorithm": "HistGradientBoostingClassifier",
+    "training_parameters": {
+      "learning_rate": 0.08,
+      "max_iter": 150,
+      "max_leaf_nodes": 31,
+      "class_weight": "balanced",
+      "early_stopping": false
+    },
+    "binary_threshold": 0.5,
+    "metrics": {
+      "true_positives": 7043,
+      "false_positives": 3,
+      "false_negatives": 0,
+      "precision": 0.9995742265114959,
+      "recall": 1.0
+    },
+    "review_pair_rate": 0.0,
+    "provisional_zones": {
+      "accept_threshold": 0.9,
+      "reject_threshold": 0.3,
+      "accepted_pair_count": 7046,
+      "reviewed_pair_count": 0,
+      "rejected_pair_count": 22735,
+      "auto_accept_precision": 0.9995742265114959,
+      "auto_accept_recall": 1.0,
+      "coverage": 1.0,
+      "review_rate": 0.0
+    },
+    "feature_importances": {
+      "invoice_similarity": 0.477994,
+      "invoice_exact": 0.0,
+      "amount_gap_fraction": 0.033395,
+      "amount_gap_rupees": 0.488611,
+      "date_gap_days": 0.0,
+      "vendor_exact": 0.0,
+      "vendor_one_char_off": 0.0,
+      "vendor_different": 0.0,
+      "same_period": 0.0
+    },
+    "test_split_used": false
+  },
+  "coefficients": {
+    "invoice_similarity": 2.5120672616765,
+    "invoice_exact": 2.941131698987876,
+    "amount_gap_fraction": -0.0035947863356117844,
+    "amount_gap_rupees": -0.637418727456862,
+    "date_gap_days": -0.8425534075402502,
+    "vendor_exact": 2.2717419815661035,
+    "vendor_one_char_off": 0.0,
+    "vendor_different": 0.0,
+    "same_period": 2.139142705108844
+  },
+  "intercept": 2.3175567546844986,
+  "candidate_note": "Validation uses all labeled positives and explicit hard negatives, the baseline's predicted pairs, plus seeded same-vendor sampled negatives. Pair metrics apply to this candidate set; one-to-one model assignment is M11."
+}

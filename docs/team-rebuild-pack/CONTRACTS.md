@@ -4,9 +4,9 @@
 
 ---
 
-## 1. Database Schema & Flyway Migrations (`V1`–`V4`)
+## 1. Database Schema & Flyway Migrations (`V1`–`V5` Provided; Next Is `V6`)
 
-Migrations live under `backend/src/main/resources/db/migration/` and are validated at startup by Hibernate (`spring.jpa.hibernate.ddl-auto=validate`).
+Migrations `V1`–`V5` are **already provided** under `backend/src/main/resources/db/migration/` and are validated at startup by Hibernate (`spring.jpa.hibernate.ddl-auto=validate`). Do **not** edit `V1`–`V5`; any new schema change must be a new `V6__...` migration coordinated with Gatekeeper Anant first.
 
 ### Migration History
 
@@ -16,6 +16,7 @@ Migrations live under `backend/src/main/resources/db/migration/` and are validat
 | `V2` | `V2__seed_defaults.sql` | Seeds 5 `settings` keys, 1 sample client (`Acme Retail Ltd`), and 2 dev users (`preparer@deltrix.local`, `reviewer@deltrix.local`). |
 | `V3` | `V3__import_errors_and_decision_note.sql` | Creates `import_errors` (note: `` `row_number` `` is backtick-quoted because `ROW_NUMBER` is a MySQL 8.0 reserved keyword) and adds `match_pairs.decision_note VARCHAR(500) NULL`. |
 | `V4` | `V4__roles_active_and_model_choice.sql` | Adds `users.active BOOLEAN NOT NULL DEFAULT TRUE`, widens `reconciliation_runs.model_version` to `VARCHAR(80)`, adds `reconciliation_runs.model_choice VARCHAR(60) NULL`, and seeds `admin@deltrix.local` (`ADMIN`) and `manager@deltrix.local` (`MANAGER`). |
+| `V5` | `V5__run_unmatched_count.sql` | Adds `reconciliation_runs.unmatched_count INT NULL` to persist exact unmatched count (`leftover books + leftover suppliers`); nullable so pre-V5 runs fall back to counting unmatched books rows in `match_pairs`. |
 
 ### Tables, Key Columns, Indexes & Constraints (10 Application Tables)
 
@@ -58,12 +59,13 @@ Migrations live under `backend/src/main/resources/db/migration/` and are validat
    - `mode VARCHAR(12) NOT NULL` (`ML_LIVE`, `MODEL`, or `RULES_ONLY`)
    - `model_version VARCHAR(80) NULL` (V4 widened from 40)
    - `model_choice VARCHAR(60) NULL` (V4)
+   - `unmatched_count INT NULL` (V5; exact `leftover books + leftover suppliers`, nullable fallback for pre-V5 runs)
    - `created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
 7. **`match_pairs`** (`com.deltrix.matching.MatchPair`)
    - `id BIGINT AUTO_INCREMENT PRIMARY KEY`
    - `run_id BIGINT NOT NULL` (FK -> `reconciliation_runs.id`)
    - `books_record_id BIGINT NOT NULL` (FK -> `source_records.id`)
-   - `supplier_record_id BIGINT NULL` (FK -> `source_records.id`; `NULL` for unmatched books rows)
+   - `supplier_record_id BIGINT NULL` (FK -> `source_records.id`; `NULL` for unmatched books rows and for ambiguous tied-pair `REVIEW` rows from ML)
    - `score DECIMAL(5,4) NULL`, `zone VARCHAR(10) NOT NULL` (`MatchZone`)
    - `reasons VARCHAR(400)`, `signals JSON`
    - `decided_by BIGINT NULL` (unconstrained user id), `decided_at TIMESTAMP NULL`
@@ -196,7 +198,8 @@ Every Spring Boot error returns this exact 5-field JSON object:
 | `POST /api/pairs/{id}/decision` | `ADMIN`, `MANAGER`, `REVIEWER` | `{"decision":"ACCEPT"\|"REJECT","note"?}` | Updated `PairItem` (if `REJECT`, auto-creates `ExceptionCase` rows for books/supplier) |
 | `GET /api/runs/{id}/insights` | Authenticated | Path `id` | `{"runSummary":{...},"anomalies":{"duplicateInvoices","highValueOutliers","weekendPostings","offCyclePostings","contradictionOverrides"},"vendorScorecards":[...]}` |
 
-- Note on `zone=REJECT` vs `zone=UNMATCHED`: DB stores unmatched books rows in `match_pairs` with `supplier_record_id = NULL` and `zone = 'REJECT'`. `GET /pairs?zone=REJECT` returns only rows with `supplier_record_id IS NOT NULL`; `GET /pairs?zone=UNMATCHED` returns rows with `supplier_record_id IS NULL`.
+- **`unmatched` / `unmatched_count` (`V5`):** `reconciliation_runs.unmatched_count` stores the exact unmatched total (`leftover books + leftover suppliers`). API `unmatched` returns `unmatched_count` when non-null; for pre-V5 runs where `unmatched_count IS NULL`, fall back to counting unmatched books rows in `match_pairs`.
+- **Note on `zone=REJECT`, `zone=UNMATCHED`, and tied-pair `zone=REVIEW`:** DB stores unmatched books rows in `match_pairs` with `supplier_record_id = NULL` and `zone = 'REJECT'`. `GET /pairs?zone=REJECT` returns only rows with `zone = 'REJECT'` and `supplier_record_id IS NOT NULL`; `GET /pairs?zone=UNMATCHED` returns rows with `zone = 'REJECT'` and `supplier_record_id IS NULL`. Ambiguous tied-pair rows from ML are stored with `zone = 'REVIEW'` and `supplier_record_id = NULL` (see Section 4) and appear under `zone=REVIEW` for human disposition.
 
 ### Cases & Events (`CaseController.java`)
 
@@ -222,7 +225,7 @@ Every Spring Boot error returns this exact 5-field JSON object:
 
 ## 4. Java `<->` Python ML Contract (`LiveMlClient` -> `ml/scoring_service.py`)
 
-Base URL: `ML_SERVICE_URL=http://localhost:8000` (timeout `ML_TIMEOUT_MS=30000`, bumped to `60000` ms read timeout in `LiveMlClient` when `books.size() > 1000`).
+Provided & frozen under `ml/` (Python **`3.12`**, `ml/Dockerfile` `python:3.12-slim` + `libgomp1`, pinned `ml/requirements.txt`). Base URL: `http://ml:8000` inside Docker Compose (`ML_SERVICE_URL=http://localhost:8000` when running outside Compose; timeout `ML_TIMEOUT_MS=30000`, bumped to `60000` ms read timeout in `LiveMlClient` when `books.size() > 1000`).
 
 ### Endpoints
 
@@ -280,6 +283,11 @@ Base URL: `ML_SERVICE_URL=http://localhost:8000` (timeout `ML_TIMEOUT_MS=30000`,
        ]
      }
      ```
+   - **Tied-Pair / Ambiguous Equal-Score Rule (`ml/assign_matches.py`, `ml/scoring_service.py`):**
+     - For each books row in a block, if the top candidate score is `> reject_threshold` and **two or more** supplier candidates are both `> reject_threshold` and tied within `abs(score - best_score) <= 1e-12`, the books row is marked ambiguous (`ambiguous[book_id] = (best_score, sorted_tied_supplier_ids)`).
+     - Ambiguous books rows are **excluded from the bipartite optimizer** (`linear_sum_assignment` / `min_weight_full_bipartite_matching`) so an arbitrary tie-break cannot turn duplicate candidates into an automatic match.
+     - `/score-and-assign` emits **`supplierId: null`**, **`zone: "REVIEW"`**, and `reasons` prefixed with **`"ambiguous equal-score candidates (<N>)"`**.
+     - Backend must preserve `zone = "REVIEW"` with `supplier_record_id = NULL` (do not coerce to `REJECT`/`UNMATCHED`), and `CaseService.createCasesForRejectedPair` must handle `supplierRecord == null` safely if a reviewer rejects the pair.
    - **Contradiction Guardrail (`_evaluate_contradiction_v3`):** High-scoring `ACCEPT` candidates are downgraded to `REVIEW` with `contradictionTriggered=true` and `CONTRADICTION_WARNING` if any of these fire:
      1. Not `vendor_exact`, not `vendor_alias_like`, and `vendor_token_set_ratio < 0.70`
      2. `inv_damerau_sim < 0.55` (unless OCR-exact, digits-exact, or suffix-match)
@@ -297,62 +305,20 @@ Base URL: `ML_SERVICE_URL=http://localhost:8000` (timeout `ML_TIMEOUT_MS=30000`,
 
 ## 5. Docker Compose, Ports, `.env.example` & Synthetic Fixtures
 
-### Canonical `docker-compose.yml` Baseline (from Repo Root)
+All four services (`db`, `ml`, `backend`, `frontend`), Dockerfiles, `.dockerignore` files, and `.env.example` (including `VITE_API_BASE_URL`) are **already provided** at the repository root. Use **[../../SETUP.md](../../SETUP.md)** as the **only** setup guide.
 
-```yaml
-services:
-  db:
-    image: mysql:8.0
-    command: --default-authentication-plugin=mysql_native_password
-    environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
-      MYSQL_DATABASE: deltrix
-    ports: ["3307:3306"]
-    volumes: [dbdata:/var/lib/mysql]
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          'mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent',
-        ]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-      start_period: 20s
-volumes:
-  dbdata:
-```
-
-> **Why host port `3307`?** Host `3307` maps to container `3306` so Docker MySQL never collides with a local Windows MySQL installation on `3306`. Keep `3307:3306` across `.env`, `application.properties`, `application-test.properties`, and `docker-compose.yml`.
-> If the team later adds `ml`, `backend`, and `frontend` services to `docker-compose.yml`, keep `db` on `3307:3306` (`db` hostname `db:3306` inside the Compose network) and expose `8000`, `8080`, and `5173`.
+> **Why host port `3307`?** Host `3307` maps to container `3306` so Docker MySQL never collides with a local Windows MySQL installation on `3306`. Keep `3307:3306` across `.env`, `application.properties`, `application-test.properties`, and `docker-compose.yml`. Inside the Compose network, `backend` reaches `db:3306` and `http://ml:8000`.
 
 ### Service Port Map
 
 | Service | Host Port | Container / Internal Port | Health / Entry |
 |---|---|---|---|
 | MySQL 8.0 (`db`) | `3307` | `3306` | `mysqladmin ping` |
-| ML FastAPI (`ml`) | `8000` | `8000` | `GET /health` |
-| Spring Boot (`backend`) | `8080` | `8080` | `GET /actuator/health` |
-| React Vite (`frontend`) | `5173` | `5173` (preview `4173`) | `http://localhost:5173` |
+| ML FastAPI (`ml`, Python `3.12`) | `8000` | `8000` | `GET /health` |
+| Spring Boot (`backend`, Java `17`) | `8080` | `8080` | `GET /actuator/health` |
+| React Vite (`frontend`, Nginx) | `5173` | `80` (dev preview `4173`) | `http://localhost:5173` |
 
-### `.env.example` (Never Commit Real Secrets to `.env`)
-
-```dotenv
-DB_USER=root
-DB_PASSWORD=change-me
-DB_URL=jdbc:mysql://localhost:3307/deltrix?rewriteBatchedStatements=true
-JWT_SECRET=change-me-use-a-long-random-secret-at-least-32-chars
-ML_SERVICE_URL=http://localhost:8000
-ML_TIMEOUT_MS=30000
-ML_SCORES_FILE=
-MATCH_TOLERANCE=1.00
-ZONE_ACCEPT=0.90
-ZONE_REJECT=0.30
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
-```
-
-### Synthetic Fixtures to Copy (`sample-data/synthetic/`)
+### Provided Synthetic Fixtures (`sample-data/synthetic/`)
 - `sample-data/synthetic/books.csv`
 - `sample-data/synthetic/supplier.csv`
 - `sample-data/synthetic/answer_key.csv`

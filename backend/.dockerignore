@@ -1,0 +1,13 @@
+target/
+starter/
+.env
+.env.*
+*.env.local
+*.log
+ASSUMPTIONS.md
+mvnw.cmd
+.git/
+.gitattributes
+.gitignore
+.idea/
+.vscode/
