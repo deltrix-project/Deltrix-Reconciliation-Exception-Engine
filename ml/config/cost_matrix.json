@@ -1,0 +1,32 @@
+{
+  "wrong_auto_accept": 50.0,
+  "manual_review": 1.0,
+  "missed_true_match_reject": 5.0,
+  "min_auto_accept_precision": 0.995,
+  "sensitivity_scenarios": [
+    {
+      "name": "baseline",
+      "wrong_auto_accept": 50.0,
+      "manual_review": 1.0,
+      "missed_true_match_reject": 5.0
+    },
+    {
+      "name": "strict_precision_100",
+      "wrong_auto_accept": 100.0,
+      "manual_review": 1.0,
+      "missed_true_match_reject": 5.0
+    },
+    {
+      "name": "high_review_cost",
+      "wrong_auto_accept": 50.0,
+      "manual_review": 3.0,
+      "missed_true_match_reject": 5.0
+    },
+    {
+      "name": "high_miss_cost",
+      "wrong_auto_accept": 50.0,
+      "manual_review": 1.0,
+      "missed_true_match_reject": 15.0
+    }
+  ]
+}
