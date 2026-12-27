@@ -1,0 +1,707 @@
+{
+  "model_version": "cause-v3-20261213",
+  "feature_set_version": "v3",
+  "training_date": "2026-12-13",
+  "algorithm": "Calibrated HistGradientBoostingClassifier",
+  "scikit_learn_version": "1.4.2",
+  "seed": 42,
+  "classes": [
+    "FORMAT",
+    "ROUNDING",
+    "ID_TYPO",
+    "MISSING_IN_SUPPLIER_DATA",
+    "MISSING_IN_BOOKS",
+    "AMOUNT_GAP",
+    "DUPLICATE",
+    "TIMING",
+    "UNKNOWN"
+  ],
+  "feature_names": [
+    "has_candidate",
+    "is_books_side",
+    "is_supplier_side",
+    "candidate_score",
+    "duplicate_like_count",
+    "exact_amount_count",
+    "same_vendor_count",
+    "invoice_similarity",
+    "invoice_exact",
+    "inv_damerau_sim",
+    "inv_token_set_ratio",
+    "inv_digits_exact",
+    "inv_suffix_match",
+    "inv_ocr_norm_exact",
+    "vendor_exact",
+    "vendor_alias_like",
+    "vendor_token_set_ratio",
+    "amount_gap_rupees",
+    "amount_gap_fraction",
+    "amount_within_rounding",
+    "amount_exact",
+    "tax_variant_indicator",
+    "is_negative_amount",
+    "credit_note_sign_match",
+    "date_gap_days",
+    "date_month_end_proximity",
+    "date_day_month_swap",
+    "same_period"
+  ],
+  "trained_on": "train split non-clean records",
+  "evaluated_on": "val_tuning non-clean records",
+  "test_split_used": false,
+  "validation_comparison": {
+    "rules": {
+      "method": "rules",
+      "macro_f1": 0.525038,
+      "weighted_f1": 0.650222,
+      "brier": null,
+      "per_class": {
+        "FORMAT": {
+          "precision": 0.952153,
+          "recall": 0.456422,
+          "f1-score": 0.617054,
+          "support": 436.0
+        },
+        "ROUNDING": {
+          "precision": 0.991228,
+          "recall": 1.0,
+          "f1-score": 0.995595,
+          "support": 113.0
+        },
+        "ID_TYPO": {
+          "precision": 0.685333,
+          "recall": 0.892361,
+          "f1-score": 0.775264,
+          "support": 288.0
+        },
+        "MISSING_IN_SUPPLIER_DATA": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 134.0
+        },
+        "MISSING_IN_BOOKS": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 68.0
+        },
+        "AMOUNT_GAP": {
+          "precision": 0.621324,
+          "recall": 0.857868,
+          "f1-score": 0.720682,
+          "support": 394.0
+        },
+        "DUPLICATE": {
+          "precision": 0.755319,
+          "recall": 1.0,
+          "f1-score": 0.860606,
+          "support": 71.0
+        },
+        "TIMING": {
+          "precision": 0.66763,
+          "recall": 0.871698,
+          "f1-score": 0.756137,
+          "support": 265.0
+        },
+        "UNKNOWN": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          199,
+          0,
+          61,
+          0,
+          0,
+          22,
+          7,
+          84,
+          63
+        ],
+        [
+          0,
+          113,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          257,
+          0,
+          0,
+          25,
+          6,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          45,
+          0,
+          0,
+          89,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          2,
+          0,
+          0,
+          60,
+          0,
+          3,
+          1
+        ],
+        [
+          1,
+          0,
+          6,
+          0,
+          0,
+          338,
+          5,
+          28,
+          16
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          71,
+          0,
+          0
+        ],
+        [
+          7,
+          1,
+          4,
+          0,
+          0,
+          10,
+          5,
+          231,
+          7
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "multinomial_logistic": {
+      "method": "multinomial_logistic",
+      "macro_f1": 0.839282,
+      "weighted_f1": 0.85139,
+      "brier": 0.249716,
+      "per_class": {
+        "FORMAT": {
+          "precision": 0.917676,
+          "recall": 0.869266,
+          "f1-score": 0.892815,
+          "support": 436.0
+        },
+        "ROUNDING": {
+          "precision": 0.991228,
+          "recall": 1.0,
+          "f1-score": 0.995595,
+          "support": 113.0
+        },
+        "ID_TYPO": {
+          "precision": 0.840237,
+          "recall": 0.986111,
+          "f1-score": 0.907348,
+          "support": 288.0
+        },
+        "MISSING_IN_SUPPLIER_DATA": {
+          "precision": 0.909091,
+          "recall": 0.223881,
+          "f1-score": 0.359281,
+          "support": 134.0
+        },
+        "MISSING_IN_BOOKS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 68.0
+        },
+        "AMOUNT_GAP": {
+          "precision": 0.779661,
+          "recall": 0.93401,
+          "f1-score": 0.849885,
+          "support": 394.0
+        },
+        "DUPLICATE": {
+          "precision": 0.875,
+          "recall": 0.788732,
+          "f1-score": 0.82963,
+          "support": 71.0
+        },
+        "TIMING": {
+          "precision": 0.876404,
+          "recall": 0.883019,
+          "f1-score": 0.879699,
+          "support": 265.0
+        },
+        "UNKNOWN": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          379,
+          0,
+          7,
+          0,
+          0,
+          19,
+          1,
+          30,
+          0
+        ],
+        [
+          0,
+          113,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          284,
+          1,
+          0,
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          33,
+          30,
+          0,
+          70,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          68,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          13,
+          0,
+          7,
+          1,
+          0,
+          368,
+          2,
+          3,
+          0
+        ],
+        [
+          6,
+          0,
+          6,
+          0,
+          0,
+          3,
+          56,
+          0,
+          0
+        ],
+        [
+          13,
+          1,
+          1,
+          1,
+          0,
+          10,
+          5,
+          234,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "hist_gradient_boosting": {
+      "method": "hist_gradient_boosting",
+      "macro_f1": 0.888775,
+      "weighted_f1": 0.893009,
+      "brier": 0.15138,
+      "per_class": {
+        "FORMAT": {
+          "precision": 0.933492,
+          "recall": 0.901376,
+          "f1-score": 0.917153,
+          "support": 436.0
+        },
+        "ROUNDING": {
+          "precision": 0.991228,
+          "recall": 1.0,
+          "f1-score": 0.995595,
+          "support": 113.0
+        },
+        "ID_TYPO": {
+          "precision": 0.907348,
+          "recall": 0.986111,
+          "f1-score": 0.945092,
+          "support": 288.0
+        },
+        "MISSING_IN_SUPPLIER_DATA": {
+          "precision": 0.88,
+          "recall": 0.492537,
+          "f1-score": 0.631579,
+          "support": 134.0
+        },
+        "MISSING_IN_BOOKS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 68.0
+        },
+        "AMOUNT_GAP": {
+          "precision": 0.811816,
+          "recall": 0.941624,
+          "f1-score": 0.871915,
+          "support": 394.0
+        },
+        "DUPLICATE": {
+          "precision": 0.8,
+          "recall": 0.901408,
+          "f1-score": 0.847682,
+          "support": 71.0
+        },
+        "TIMING": {
+          "precision": 0.946058,
+          "recall": 0.860377,
+          "f1-score": 0.901186,
+          "support": 265.0
+        },
+        "UNKNOWN": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          393,
+          0,
+          0,
+          0,
+          0,
+          28,
+          5,
+          10,
+          0
+        ],
+        [
+          0,
+          113,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          284,
+          0,
+          0,
+          2,
+          1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          22,
+          66,
+          0,
+          44,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          68,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          6,
+          0,
+          3,
+          9,
+          0,
+          371,
+          5,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          4,
+          0,
+          0,
+          0,
+          64,
+          1,
+          0
+        ],
+        [
+          19,
+          1,
+          0,
+          0,
+          0,
+          12,
+          5,
+          228,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "champion_metrics": {
+    "method": "hist_gradient_boosting",
+    "macro_f1": 0.888775,
+    "weighted_f1": 0.893009,
+    "brier": 0.15138,
+    "per_class": {
+      "FORMAT": {
+        "precision": 0.933492,
+        "recall": 0.901376,
+        "f1-score": 0.917153,
+        "support": 436.0
+      },
+      "ROUNDING": {
+        "precision": 0.991228,
+        "recall": 1.0,
+        "f1-score": 0.995595,
+        "support": 113.0
+      },
+      "ID_TYPO": {
+        "precision": 0.907348,
+        "recall": 0.986111,
+        "f1-score": 0.945092,
+        "support": 288.0
+      },
+      "MISSING_IN_SUPPLIER_DATA": {
+        "precision": 0.88,
+        "recall": 0.492537,
+        "f1-score": 0.631579,
+        "support": 134.0
+      },
+      "MISSING_IN_BOOKS": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 68.0
+      },
+      "AMOUNT_GAP": {
+        "precision": 0.811816,
+        "recall": 0.941624,
+        "f1-score": 0.871915,
+        "support": 394.0
+      },
+      "DUPLICATE": {
+        "precision": 0.8,
+        "recall": 0.901408,
+        "f1-score": 0.847682,
+        "support": 71.0
+      },
+      "TIMING": {
+        "precision": 0.946058,
+        "recall": 0.860377,
+        "f1-score": 0.901186,
+        "support": 265.0
+      },
+      "UNKNOWN": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      }
+    },
+    "confusion_matrix": [
+      [
+        393,
+        0,
+        0,
+        0,
+        0,
+        28,
+        5,
+        10,
+        0
+      ],
+      [
+        0,
+        113,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        284,
+        0,
+        0,
+        2,
+        1,
+        1,
+        0
+      ],
+      [
+        1,
+        0,
+        22,
+        66,
+        0,
+        44,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        68,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        0,
+        3,
+        9,
+        0,
+        371,
+        5,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        4,
+        0,
+        0,
+        0,
+        64,
+        1,
+        0
+      ],
+      [
+        19,
+        1,
+        0,
+        0,
+        0,
+        12,
+        5,
+        228,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "artifact_size_mb": 1.3086
+}

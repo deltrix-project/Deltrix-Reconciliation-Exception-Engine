@@ -41,7 +41,7 @@ Two financial lists should agree: an organization's own purchase ledger (**books
 +-----------------------------------------------------------------------------+
 |  LAYER 1: Persistence, Migrations & Security Foundation                     |
 |  - Docker Compose: mysql:8.0 on host port 3307:3306 (dbdata volume)         |
-|  - Flyway V1__init.sql .. V4__roles_active_and_model_choice.sql (10 tables) |
+|  - Flyway V1__init.sql .. V5__run_unmatched_count.sql (10 tables; next: V6) |
 |  - Hibernate ddl-auto=validate + 6 canonical enums (com.deltrix.common)     |
 |  - JWT (HS256, 8h) + BCrypt + 4-role SecurityConfig + 5-field ErrorResponse |
 |  - ClientController, SettingsController, AdminController (/api/admin/users) |
@@ -63,12 +63,12 @@ Two financial lists should agree: an organization's own purchase ledger (**books
      /classify-causes, /ai-assist/analyze              |
                   v                                    |
 +-----------------+------------------------------------+----------------------+
-|  LAYER 4: Frozen ML Service & Guardrails (:8000)                            |
+|  LAYER 4: Frozen ML Service & Guardrails (:8000, Python 3.12)               |
 |  - FastAPI ml/scoring_service.py (/health, /model-info, /score-and-assign,  |
 |    /classify-causes, /ai-assist/analyze)                                    |
 |  - Frozen 20261213 joblib artifacts (HGB champion, RF, LogReg, Cause)       |
 |  - 38 v3 features (features_v3.py) + SciPy 1-to-1 assignment                |
-|  - 5-rule Contradiction Guardrail (_evaluate_contradiction_v3)              |
+|  - 5-rule Contradiction Guardrail + Tied-Pair ambiguity rule (REVIEW/null)  |
 +--------------------------------------+--------------------------------------+
                                        |
                       Persists match_pairs, exceptions,
@@ -87,8 +87,8 @@ Two financial lists should agree: an organization's own purchase ledger (**books
 
 | Seam | Producer Contract | Consumer(s) | Verification Mechanism |
 |---|---|---|---|
-| **MySQL `<->` Spring Boot** | Flyway `V1`–`V4` SQL (10 tables) + `User`, `Client`, `Setting` entities | Ingestion (`ImportBatch`, `SourceRecord`, `ImportError`), Matching (`ReconciliationRun`, `MatchPair`), Workflow (`ExceptionCase`, `CaseEvent`) | `spring.jpa.hibernate.ddl-auto=validate` on clean `docker compose down -v && docker compose up -d --wait` boot + `DatabaseLayerIntegrationTest` |
-| **Spring Boot `<->` Python ML** | FastAPI `:8000` schemas in `ml/scoring_service.py` + `20261213` artifacts | `LiveMlClient`, `MlDtos`, `MlMatcherService`, `AiAssistService`, `CaseService` cause enrichment | `GET /health`, `GET /model-info`, `MlIntegrationTest`, and `scripts/smoke-test.ps1` run with `:8000` UP (`ML_LIVE`) and DOWN (`RULES_ONLY`) |
+| **MySQL `<->` Spring Boot** | Provided Flyway `V1`–`V5` SQL (10 tables; next is `V6`) + `User`, `Client`, `Setting` entities | Ingestion (`ImportBatch`, `SourceRecord`, `ImportError`), Matching (`ReconciliationRun` with `unmatched_count`, `MatchPair`), Workflow (`ExceptionCase`, `CaseEvent`) | `spring.jpa.hibernate.ddl-auto=validate` on clean `docker compose down -v && docker compose up -d --build --wait` boot (per `../SETUP.md`) + `DatabaseLayerIntegrationTest` |
+| **Spring Boot `<->` Python ML** | FastAPI `:8000` (Python `3.12`) schemas in `ml/scoring_service.py` + `20261213` artifacts | `LiveMlClient`, `MlDtos`, `MlMatcherService`, `AiAssistService`, `CaseService` cause enrichment | `GET /health`, `GET /model-info`, `MlIntegrationTest`, and `scripts/smoke-test.ps1` run with `:8000` UP (`ML_LIVE`) and DOWN (`RULES_ONLY`) |
 | **Spring Boot `<->` React UI** | REST endpoints (`:8080`), 4-role `@PreAuthorize` / `SecurityConfig`, 5-field `ErrorResponse` | `frontend/src/api/*.js` (`USE_MOCK = false`, Axios Bearer interceptor) across all 10 routes | `npm.cmd run lint`, `npm.cmd run build`, 4-role route walkthrough, `409` two-tab concurrency test, and `DegradedBanner` check |
 
 ---
@@ -126,12 +126,12 @@ When reading older design notes (`Deltrix Game Plan (2).md`), treat the followin
 | Legacy Narrative Detail | Stale Value | Authoritative `CONTRACTS.md` / v3 Value |
 |---|---|---|
 | **MySQL Host Port** | `3306:3306` / `localhost:3306` | **`3307:3306`** (`jdbc:mysql://localhost:3307/deltrix?rewriteBatchedStatements=true`) to avoid Windows host MySQL collisions |
-| **Database Schema** | 9-table `V1` only (`model_version VARCHAR(40)`, no `import_errors`) | **10-table Flyway `V1`–`V4`**: `V3` adds `import_errors` (backticked `` `row_number` ``) and `match_pairs.decision_note`; `V4` adds `users.active`, widens `model_version` to `VARCHAR(80)`, adds `model_choice VARCHAR(60)` |
+| **Database Schema** | 9-table `V1` only (`model_version VARCHAR(40)`, no `import_errors`) | **10-table Flyway `V1`–`V5` (provided; next is `V6`)**: `V3` adds `import_errors` (backticked `` `row_number` ``) and `match_pairs.decision_note`; `V4` adds `users.active`, widens `model_version` to `VARCHAR(80)`, adds `model_choice VARCHAR(60)`; `V5` adds `reconciliation_runs.unmatched_count INT NULL` |
 | **Authentication & RBAC** | 2 roles (`PREPARER`, `REVIEWER`) | **4-role RBAC** (`ADMIN`, `MANAGER`, `REVIEWER`, `PREPARER`), 4 seeded demo accounts (`deltrix-dev-2026`), `JwtAuthFilter` active-user DB verification, `/api/admin/users` & `/api/users/options` |
 | **Frontend Runtime Mode** | Mock-first toggle enabled during development | **`USE_MOCK = false`** in `frontend/src/api/config.js`; all 10 routes verified against live `:8080` + `:3307` |
 | **Node.js Toolchain** | Node `20 LTS` | **Node `>= 22.12.0`** (or `>= 20.19.0`; `vite@8.4.0` fails on earlier Node 20.x), invoked via `npm.cmd` on Windows PowerShell |
 | **ML Timeout & Mode** | `ML_TIMEOUT_MS=3000`; `MODEL` or `RULES_ONLY` | **`ML_TIMEOUT_MS=30000`** (`60000` ms read timeout when `books.size() > 1000`); modes **`ML_LIVE`**, `MODEL`, and **`RULES_ONLY`** |
-| **ML Feature Set & Artifacts** | ~8 features, Logistic Regression only (`scorer-20260120`) | **38 v3 features** (`features_v3.py`), 3 calibrated scorers (`hist_gradient_boosting` champion, `random_forest`, `logistic_regression`), **`20261213`** artifacts, plus 5-rule `_evaluate_contradiction_v3` |
+| **ML Feature Set & Artifacts** | ~8 features, Logistic Regression only (`scorer-20260120`) | **38 v3 features** (`features_v3.py`), 3 calibrated scorers (`hist_gradient_boosting` champion, `random_forest`, `logistic_regression`), **`20261213`** artifacts, plus 5-rule `_evaluate_contradiction_v3` and tied-pair ambiguity rule (`REVIEW` / `supplierId: null`) |
 | **API Surface** | Core upload/match/case endpoints only | Adds `GET /api/clients`, `GET/PUT /api/settings`, `GET /api/runs/{id}/insights`, `GET /api/ml/info`, `POST /api/ai/analyze`, `/api/admin/users`, `GET /api/users/options`, and `zone=UNMATCHED` pair filtering |
 | **Starter Kit Artifacts** | `portal.csv`, `backend/starter/ImportController.java`, `frontend/starter/Upload.jsx`, `docs/api.md`, `docs/decisions.md` | Canonical `supplier.csv`; starter stubs and old week-1 docs removed/quarantined; contracts unified in `docs/team-rebuild-pack/CONTRACTS.md` |
 | **Build Window & Freeze** | 10 weeks ending mid-Feb 2027 (`400` hrs, `Feb 7` freeze) | **`Dec 18, 2026 – Feb 1, 2027`** (~1 hr/weekday), **Feb 1, 2027 hard freeze** |
@@ -144,11 +144,11 @@ When reading older design notes (`Deltrix Game Plan (2).md`), treat the followin
 
 | Gate | Target Window | Binary Exit Criteria (Proof Required) |
 |---|---|---|
-| **Gate 0 — Environment & Clean DB** | **Dec 24, 2026** | `docker compose down -v && docker compose up -d --wait` leaves `db` healthy on `3307`; Flyway `V1`–`V4` apply cleanly with `ddl-auto=validate`; ML `:8000` `/health` returns `modelLoaded: true` (`scorer-v3-hgb-20261213`); Node `>=22.12.0`, Java `17`, Python `3.11+` verified |
+| **Gate 0 — Environment & Clean DB** | **Dec 24, 2026** | `docker compose down -v && docker compose up -d --build --wait` (per `../SETUP.md`) leaves all 4 services healthy (`db` on `3307`); Flyway `V1`–`V5` apply cleanly with `ddl-auto=validate`; ML `:8000` `/health` returns `modelLoaded: true` (`scorer-v3-hgb-20261213`); Node `>=22.12.0`, Java `17`, Python `3.12` verified |
 | **Gate 1 — Auth, Ingestion & Baseline** | **Jan 5, 2027** | `POST /api/auth/login` returns JWT + exact role for all 4 roles; `POST /api/imports` persists valid rows + `import_errors` and returns `duplicate: true` on re-upload; `NormalizerTest` and `RuleMatcherTest` pass `100%` |
-| **Gate 2 — Live ML & Graceful Fallback** | **Jan 17, 2027** | `POST /api/reconciliations` produces `mode="ML_LIVE"` pairs when `:8000` is UP, and automatically succeeds with `mode="RULES_ONLY"` + `DegradedBanner` when `:8000` is DOWN; `GET /api/runs/{id}/insights` returns anomalies & vendor scorecards |
+| **Gate 2 — Live ML & Graceful Fallback** | **Jan 17, 2027** | `POST /api/reconciliations` produces `mode="ML_LIVE"` pairs when `:8000` is UP, persists `unmatched_count`, preserves tied-pair `REVIEW` (`supplier_record_id = NULL`), and automatically succeeds with `mode="RULES_ONLY"` + `DegradedBanner` when `:8000` is DOWN; `GET /api/runs/{id}/insights` returns anomalies & vendor scorecards |
 | **Gate 3 — Case Workflow & Full UI** | **Jan 26, 2027** | Two-tab `PATCH /api/cases/{id}` triggers `409 Conflict` without overwriting; Period-2 carry-over emits `CLOSURE_PROPOSED` without auto-closing; all 10 React pages pass `npm.cmd run lint` and `npm.cmd run build` with `USE_MOCK = false` |
-| **Gate 4 — Hard Freeze & Release Proof** | **Feb 1, 2027** | Clean volume `reset-db.ps1` -> `mvnw.cmd test` -> `pytest ml\tests -v` (`21/21`) -> `scripts/smoke-test.ps1` (`11/11` in both `ML_LIVE` and `RULES_ONLY`) -> 4-role browser walkthrough all pass on `main` |
+| **Gate 4 — Hard Freeze & Release Proof** | **Feb 1, 2027** | Clean volume `reset-db.ps1` -> `mvnw.cmd test` -> `pytest ml/tests -v` (`21/21`, Python `3.12`) -> `scripts/smoke-test.ps1` (`11/11` in both `ML_LIVE` and `RULES_ONLY`) -> 4-role browser walkthrough all pass on `main` |
 
 ### 5.2 Blocker, PR & Cut-Order Discipline
 
@@ -199,8 +199,8 @@ Run against a clean Docker MySQL (`3307`), live Spring Boot (`:8080`), React Vit
    Auditors need to see the exact original string (`vendor_raw`, `invoice_raw`) alongside deterministic matching keys (`vendor_norm`, `invoice_norm`) so evidence and exception explanations remain traceable to the uploaded CSV.
 2. **Why `BigDecimal` in Java and `Decimal` in Python instead of `float`/`double`?**
    Binary floating-point introduces penny rounding drift (e.g. `0.1 + 0.2 != 0.3`). Financial tolerances, `DECIMAL(15,2)` ledger amounts, and priority scores require exact base-10 arithmetic.
-3. **Why Flyway `V1`–`V4` with `spring.jpa.hibernate.ddl-auto=validate`?**
-   Versioned SQL migrations ensure every clean Docker volume boots identically and immutably; `ddl-auto=validate` fails fast at startup if Java entities drift from SQL columns or constraints (such as backticked `` `row_number` `` in `import_errors`).
+3. **Why Flyway `V1`–`V5` with `spring.jpa.hibernate.ddl-auto=validate`?**
+   Versioned SQL migrations ensure every clean Docker volume boots identically and immutably (`V1`–`V5` are provided; next migration is `V6`); `ddl-auto=validate` fails fast at startup if Java entities drift from SQL columns or constraints (such as backticked `` `row_number` `` in `import_errors` or `unmatched_count` in `reconciliation_runs`).
 4. **Why host port `3307:3306` in Docker Compose?**
    Prevents port collisions with any local Windows MySQL installation on `3306` while preserving internal container MySQL on `3306`.
 5. **How do `@Version` optimistic locking and `case_events` protect data integrity?**
@@ -214,9 +214,9 @@ Run against a clean Docker MySQL (`3307`), live Spring Boot (`:8080`), React Vit
 
 ### 7.3 Pre-Submission Verification Checklist
 
-- [ ] Clean Docker volume (`docker compose down -v && docker compose up -d --wait`) applies Flyway `V1`–`V4` with zero Hibernate validation errors.
+- [ ] Clean Docker volume (`docker compose down -v && docker compose up -d --build --wait` per `../SETUP.md`) brings up all 4 services healthy and applies Flyway `V1`–`V5` with zero Hibernate validation errors.
 - [ ] All backend unit & integration tests pass (`mvnw.cmd test`) with 0 failures and 0 skips.
-- [ ] All ML tests pass (`python -m pytest ml\tests -v`, `21 / 21`) and `python -m ml.score_offline` exits `0`.
+- [ ] All ML tests pass (Python `3.12`, `pytest ml/tests -v`, `21 / 21`) and `python -m ml.score_offline` exits `0`.
 - [ ] `scripts/smoke-test.ps1` passes (`11 / 11`) both with `:8000` running (`ML_LIVE`) and with `:8000` stopped (`RULES_ONLY`).
 - [ ] `frontend/src/api/config.js` ships with `export const USE_MOCK = false;`; `npm.cmd run lint` and `npm.cmd run build` exit `0` on Node `>= 22.12.0`.
 - [ ] No secrets (`.env`), real customer data, or quarantined starter/historical files exist in the repository history.

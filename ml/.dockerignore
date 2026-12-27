@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/
+tests/
+.env
+.env.*
+*.env.local
+*.log
+*.ps1
+README.md
+.git/
+.idea/
+.vscode/

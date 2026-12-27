@@ -1,0 +1,37 @@
+{
+  "default_model": "hist_gradient_boosting",
+  "scorer_model": "scorer-v3-hgb-20261213.joblib",
+  "scorer_metadata": "scorer-v3-hgb-20261213_metadata.json",
+  "cause_model": "cause-v3-20261213.joblib",
+  "cause_metadata": "cause-v3-20261213_metadata.json",
+  "models": {
+    "hist_gradient_boosting": {
+      "model_id": "hist_gradient_boosting",
+      "display_name": "HistGradientBoosting (Champion)",
+      "model_type": "Gradient Boosted Trees",
+      "is_champion": true,
+      "scorer_model": "scorer-v3-hgb-20261213.joblib",
+      "scorer_metadata": "scorer-v3-hgb-20261213_metadata.json",
+      "model_version": "scorer-v3-hgb-20261213"
+    },
+    "random_forest": {
+      "model_id": "random_forest",
+      "display_name": "RandomForest",
+      "model_type": "Bagged Decision Tree Ensemble",
+      "is_champion": false,
+      "scorer_model": "scorer-v3-rf-20261213.joblib",
+      "scorer_metadata": "scorer-v3-rf-20261213_metadata.json",
+      "model_version": "scorer-v3-rf-20261213"
+    },
+    "logistic_regression": {
+      "model_id": "logistic_regression",
+      "display_name": "LogisticRegression",
+      "model_type": "Calibrated Linear Model",
+      "is_champion": false,
+      "scorer_model": "scorer-v3-logreg-20261213.joblib",
+      "scorer_metadata": "scorer-v3-logreg-20261213_metadata.json",
+      "model_version": "scorer-v3-logreg-20261213"
+    }
+  },
+  "training_seconds": 235.13
+}
