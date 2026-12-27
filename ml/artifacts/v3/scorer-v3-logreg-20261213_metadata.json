@@ -1,0 +1,597 @@
+{
+  "model_id": "logistic_regression",
+  "display_name": "LogisticRegression",
+  "model_type": "Calibrated Linear Model",
+  "is_champion": false,
+  "model_version": "scorer-v3-logreg-20261213",
+  "feature_set_version": "v3",
+  "training_date": "2026-12-13",
+  "algorithm": "scikit-learn logistic_regression (calibrated=sigmoid)",
+  "champion_family": "logistic_regression",
+  "scikit_learn_version": "1.4.2",
+  "seed": 42,
+  "data_manifest": {
+    "books_count": 60000,
+    "difficulty": "realistic",
+    "files": {
+      "books.csv": {
+        "rows": 60000,
+        "sha256": "ee25a1c101a445075aa3b06e31e85be91f5f513a75e816e0fe39d0e413a177e5"
+      },
+      "supplier.csv": {
+        "rows": 60828,
+        "sha256": "cc8d73d0ac7afbee3d8b726379228bdb492917a6843345312942c9187b5a6dd3"
+      },
+      "answer_key.csv": {
+        "rows": 64412,
+        "sha256": "d8de5eb996ec6e577fcb7a2204174e18b56cf26152a9807f00fd837c63133ab1"
+      },
+      "answer_key_extra.csv": {
+        "rows": 64412,
+        "sha256": "4966e424b26ff86802477a877a2f6fd160a9043dfecc6d553f5e2d0e50b8ac4b"
+      },
+      "vendors.csv": {
+        "rows": 165,
+        "sha256": "8b23a1f25b00d59080d68c42c8e8525e9a9800aceddd8dc0159cb0f206a61dcd"
+      }
+    }
+  },
+  "feature_names": [
+    "invoice_similarity",
+    "invoice_exact",
+    "amount_gap_fraction",
+    "amount_gap_rupees",
+    "date_gap_days",
+    "vendor_exact",
+    "vendor_one_char_off",
+    "vendor_different",
+    "same_period",
+    "inv_levenshtein_sim",
+    "inv_damerau_sim",
+    "inv_token_set_ratio",
+    "inv_digits_exact",
+    "inv_digits_sim",
+    "inv_prefix_match",
+    "inv_suffix_match",
+    "inv_lcs_ratio",
+    "inv_ocr_norm_exact",
+    "vendor_token_set_ratio",
+    "vendor_alias_like",
+    "date_signed_gap_days",
+    "date_month_end_proximity",
+    "date_day_month_swap",
+    "tax_variant_indicator",
+    "tax_variant_min_dist",
+    "credit_note_sign_match",
+    "is_negative_amount",
+    "book_amount_zscore",
+    "book_amount_robust_z",
+    "supplier_amount_zscore",
+    "book_vendor_count",
+    "supplier_vendor_count",
+    "book_amount_rarity",
+    "supplier_amount_rarity",
+    "book_inv_nearest_gap",
+    "cand_book_count",
+    "cand_book_affinity_gap",
+    "cand_sup_affinity_gap"
+  ],
+  "background_medians": {
+    "invoice_similarity": 0.75,
+    "invoice_exact": 0.0,
+    "amount_gap_fraction": 0.051194,
+    "amount_gap_rupees": 417.49,
+    "date_gap_days": 5.0,
+    "vendor_exact": 1.0,
+    "vendor_one_char_off": 0.0,
+    "vendor_different": 0.0,
+    "same_period": 1.0,
+    "inv_levenshtein_sim": 0.666667,
+    "inv_damerau_sim": 0.666667,
+    "inv_token_set_ratio": 0.782609,
+    "inv_digits_exact": 0.0,
+    "inv_digits_sim": 0.7,
+    "inv_prefix_match": 0.6,
+    "inv_suffix_match": 0.0,
+    "inv_lcs_ratio": 0.6,
+    "inv_ocr_norm_exact": 0.0,
+    "vendor_token_set_ratio": 1.0,
+    "vendor_alias_like": 0.0,
+    "date_signed_gap_days": 0.0,
+    "date_month_end_proximity": 0.0,
+    "date_day_month_swap": 0.0,
+    "tax_variant_indicator": 0.0,
+    "tax_variant_min_dist": 0.046947,
+    "credit_note_sign_match": 1.0,
+    "is_negative_amount": 0.0,
+    "book_amount_zscore": -0.208622,
+    "book_amount_robust_z": 0.0,
+    "supplier_amount_zscore": -0.207486,
+    "book_vendor_count": 8.820109,
+    "supplier_vendor_count": 7.651596,
+    "book_amount_rarity": 1.0,
+    "supplier_amount_rarity": 1.0,
+    "book_inv_nearest_gap": 0.693147,
+    "cand_book_count": 2.70805,
+    "cand_book_affinity_gap": -0.231851,
+    "cand_sup_affinity_gap": -0.238896
+  },
+  "feature_importances": {
+    "invoice_similarity": 0.021293,
+    "invoice_exact": 0.002281,
+    "amount_gap_fraction": 0.050951,
+    "amount_gap_rupees": 0.003802,
+    "date_gap_days": 0.022814,
+    "vendor_exact": 0.003042,
+    "vendor_one_char_off": 0.0,
+    "vendor_different": 0.001521,
+    "same_period": 0.0,
+    "inv_levenshtein_sim": 0.038783,
+    "inv_damerau_sim": 0.006844,
+    "inv_token_set_ratio": 0.0,
+    "inv_digits_exact": 0.001521,
+    "inv_digits_sim": 0.085171,
+    "inv_prefix_match": 0.024335,
+    "inv_suffix_match": 0.003042,
+    "inv_lcs_ratio": 0.074525,
+    "inv_ocr_norm_exact": 0.004563,
+    "vendor_token_set_ratio": 0.034981,
+    "vendor_alias_like": 0.007605,
+    "date_signed_gap_days": 0.002281,
+    "date_month_end_proximity": 0.0,
+    "date_day_month_swap": 0.001521,
+    "tax_variant_indicator": 0.0,
+    "tax_variant_min_dist": 0.006084,
+    "credit_note_sign_match": 0.001521,
+    "is_negative_amount": 0.00076,
+    "book_amount_zscore": 0.0,
+    "book_amount_robust_z": 0.0,
+    "supplier_amount_zscore": 0.0,
+    "book_vendor_count": 0.0,
+    "supplier_vendor_count": 0.0,
+    "book_amount_rarity": 0.00076,
+    "supplier_amount_rarity": 0.0,
+    "book_inv_nearest_gap": 0.0,
+    "cand_book_count": 0.0,
+    "cand_book_affinity_gap": 0.244867,
+    "cand_sup_affinity_gap": 0.355133
+  },
+  "linear_coefficients": {
+    "invoice_similarity": 7.157314,
+    "invoice_exact": 1.125127,
+    "amount_gap_fraction": 8.881007,
+    "amount_gap_rupees": -2.3e-05,
+    "date_gap_days": -0.019517,
+    "vendor_exact": 1.321039,
+    "vendor_one_char_off": -1.390841,
+    "vendor_different": -1.266889,
+    "same_period": -0.534614,
+    "inv_levenshtein_sim": -12.832512,
+    "inv_damerau_sim": 1.838301,
+    "inv_token_set_ratio": -4.85959,
+    "inv_digits_exact": -3.14607,
+    "inv_digits_sim": 11.494743,
+    "inv_prefix_match": -6.926239,
+    "inv_suffix_match": 0.863476,
+    "inv_lcs_ratio": 11.463975,
+    "inv_ocr_norm_exact": 1.7367,
+    "vendor_token_set_ratio": 26.881874,
+    "vendor_alias_like": 3.146153,
+    "date_signed_gap_days": 0.007225,
+    "date_month_end_proximity": -0.005134,
+    "date_day_month_swap": 4.367495,
+    "tax_variant_indicator": -1.362135,
+    "tax_variant_min_dist": -0.76586,
+    "credit_note_sign_match": -4.387679,
+    "is_negative_amount": -1.980346,
+    "book_amount_zscore": 0.026522,
+    "book_amount_robust_z": -0.172429,
+    "supplier_amount_zscore": 0.563145,
+    "book_vendor_count": 0.0,
+    "supplier_vendor_count": 0.0,
+    "book_amount_rarity": -0.735461,
+    "supplier_amount_rarity": 1.088012,
+    "book_inv_nearest_gap": -0.122305,
+    "cand_book_count": 0.0,
+    "cand_book_affinity_gap": 14.515737,
+    "cand_sup_affinity_gap": 17.768729
+  },
+  "trained_on": "train split only (early months, train vendors)",
+  "evaluated_on": "validation slices only (val_calibration + val_tuning)",
+  "test_split_used": false,
+  "imbalance_handling": {
+    "strategy": "hard_competing_negatives_from_blocker_plus_class_weight_balanced",
+    "train_pairs_total": 462185,
+    "train_positive": 31229,
+    "train_negative": 430956
+  },
+  "blocking_recall": {
+    "val_calibration_all_truth": 0.9557,
+    "val_calibration_1to1": 0.997421,
+    "val_tuning_all_truth": 0.986607,
+    "val_tuning_1to1": 0.998521
+  },
+  "grouped_cv": {
+    "logistic_regression": {
+      "best_params": {
+        "C": 0.05
+      },
+      "best_cv_pr_auc": 0.97513,
+      "trials": [
+        {
+          "params": {
+            "C": 0.05
+          },
+          "cv_pr_auc": 0.97513
+        },
+        {
+          "params": {
+            "C": 0.25
+          },
+          "cv_pr_auc": 0.974767
+        },
+        {
+          "params": {
+            "C": 1.0
+          },
+          "cv_pr_auc": 0.97436
+        }
+      ]
+    },
+    "random_forest": {
+      "best_params": {
+        "max_depth": 12,
+        "min_samples_leaf": 5
+      },
+      "best_cv_pr_auc": 0.993534,
+      "trials": [
+        {
+          "params": {
+            "max_depth": 10,
+            "min_samples_leaf": 8
+          },
+          "cv_pr_auc": 0.989679
+        },
+        {
+          "params": {
+            "max_depth": 12,
+            "min_samples_leaf": 5
+          },
+          "cv_pr_auc": 0.993534
+        }
+      ]
+    },
+    "hist_gradient_boosting": {
+      "best_params": {
+        "learning_rate": 0.06,
+        "max_leaf_nodes": 31,
+        "min_samples_leaf": 20
+      },
+      "best_cv_pr_auc": 0.998271,
+      "trials": [
+        {
+          "params": {
+            "learning_rate": 0.06,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 20
+          },
+          "cv_pr_auc": 0.998271
+        },
+        {
+          "params": {
+            "learning_rate": 0.1,
+            "max_leaf_nodes": 63,
+            "min_samples_leaf": 20
+          },
+          "cv_pr_auc": 0.998232
+        }
+      ]
+    }
+  },
+  "validation_model_comparison": {
+    "rules": {
+      "pr_auc": 0.563488,
+      "roc_auc": 0.766611,
+      "brier": 0.030343
+    },
+    "logistic_regression": {
+      "pr_auc": 0.976516,
+      "roc_auc": 0.999005,
+      "brier": 0.005908
+    },
+    "random_forest": {
+      "pr_auc": 0.994685,
+      "roc_auc": 0.999641,
+      "brier": 0.003431
+    },
+    "hist_gradient_boosting": {
+      "pr_auc": 0.998288,
+      "roc_auc": 0.999882,
+      "brier": 0.003152
+    }
+  },
+  "calibration": {
+    "chosen_method": "sigmoid",
+    "brier_before_on_val_tuning": 0.008117,
+    "brier_sigmoid_on_val_tuning": 0.004598,
+    "brier_isotonic_on_val_tuning": 0.004846,
+    "brier_after_on_val_tuning": 0.004598,
+    "reliability_before": [
+      {
+        "bin_low": 0.0,
+        "bin_high": 0.1,
+        "count": 29542,
+        "mean_pred": 0.00275,
+        "empirical_pos_rate": 0.000135
+      },
+      {
+        "bin_low": 0.1,
+        "bin_high": 0.2,
+        "count": 266,
+        "mean_pred": 0.141781,
+        "empirical_pos_rate": 0.0
+      },
+      {
+        "bin_low": 0.2,
+        "bin_high": 0.3,
+        "count": 136,
+        "mean_pred": 0.24358,
+        "empirical_pos_rate": 0.007353
+      },
+      {
+        "bin_low": 0.3,
+        "bin_high": 0.4,
+        "count": 72,
+        "mean_pred": 0.343879,
+        "empirical_pos_rate": 0.0
+      },
+      {
+        "bin_low": 0.4,
+        "bin_high": 0.5,
+        "count": 64,
+        "mean_pred": 0.450979,
+        "empirical_pos_rate": 0.0
+      },
+      {
+        "bin_low": 0.5,
+        "bin_high": 0.6,
+        "count": 54,
+        "mean_pred": 0.557116,
+        "empirical_pos_rate": 0.055556
+      },
+      {
+        "bin_low": 0.6,
+        "bin_high": 0.7,
+        "count": 46,
+        "mean_pred": 0.653016,
+        "empirical_pos_rate": 0.086957
+      },
+      {
+        "bin_low": 0.7,
+        "bin_high": 0.8,
+        "count": 42,
+        "mean_pred": 0.753064,
+        "empirical_pos_rate": 0.166667
+      },
+      {
+        "bin_low": 0.8,
+        "bin_high": 0.9,
+        "count": 49,
+        "mean_pred": 0.855656,
+        "empirical_pos_rate": 0.428571
+      },
+      {
+        "bin_low": 0.9,
+        "bin_high": 1.0,
+        "count": 2323,
+        "mean_pred": 0.995606,
+        "empirical_pos_rate": 0.934137
+      }
+    ],
+    "reliability_after": [
+      {
+        "bin_low": 0.0,
+        "bin_high": 0.1,
+        "count": 30078,
+        "mean_pred": 0.001301,
+        "empirical_pos_rate": 0.000166
+      },
+      {
+        "bin_low": 0.1,
+        "bin_high": 0.2,
+        "count": 110,
+        "mean_pred": 0.141606,
+        "empirical_pos_rate": 0.072727
+      },
+      {
+        "bin_low": 0.2,
+        "bin_high": 0.3,
+        "count": 47,
+        "mean_pred": 0.244686,
+        "empirical_pos_rate": 0.255319
+      },
+      {
+        "bin_low": 0.3,
+        "bin_high": 0.4,
+        "count": 35,
+        "mean_pred": 0.355553,
+        "empirical_pos_rate": 0.4
+      },
+      {
+        "bin_low": 0.4,
+        "bin_high": 0.5,
+        "count": 34,
+        "mean_pred": 0.453532,
+        "empirical_pos_rate": 0.529412
+      },
+      {
+        "bin_low": 0.5,
+        "bin_high": 0.6,
+        "count": 39,
+        "mean_pred": 0.557572,
+        "empirical_pos_rate": 0.512821
+      },
+      {
+        "bin_low": 0.6,
+        "bin_high": 0.7,
+        "count": 47,
+        "mean_pred": 0.660396,
+        "empirical_pos_rate": 0.702128
+      },
+      {
+        "bin_low": 0.7,
+        "bin_high": 0.8,
+        "count": 77,
+        "mean_pred": 0.752749,
+        "empirical_pos_rate": 0.714286
+      },
+      {
+        "bin_low": 0.8,
+        "bin_high": 0.9,
+        "count": 130,
+        "mean_pred": 0.858058,
+        "empirical_pos_rate": 0.815385
+      },
+      {
+        "bin_low": 0.9,
+        "bin_high": 1.0,
+        "count": 1997,
+        "mean_pred": 0.985857,
+        "empirical_pos_rate": 0.970956
+      }
+    ]
+  },
+  "decision_policy": {
+    "accept_threshold": 0.99,
+    "reject_threshold": 0.15,
+    "minimum_auto_accept_precision_target": 0.995,
+    "cost_matrix": {
+      "wrong_auto_accept": 50.0,
+      "manual_review": 1.0,
+      "missed_true_match_reject": 5.0
+    },
+    "tuning_slice_metrics": {
+      "accept_threshold": 0.99,
+      "reject_threshold": 0.15,
+      "auto_accepted": 1287,
+      "tp_accept": 1276,
+      "fp_accept": 11,
+      "review_count": 960,
+      "fn_reject": 28,
+      "precision": 0.991453,
+      "recall_1to1": 0.628881,
+      "cost": 1650.0
+    },
+    "cost_sensitivity": [
+      {
+        "scenario": "baseline",
+        "cost_weights": {
+          "name": "baseline",
+          "wrong_auto_accept": 50.0,
+          "manual_review": 1.0,
+          "missed_true_match_reject": 5.0
+        },
+        "selected": {
+          "accept_threshold": 0.99,
+          "reject_threshold": 0.15,
+          "auto_accepted": 1287,
+          "tp_accept": 1276,
+          "fp_accept": 11,
+          "review_count": 960,
+          "fn_reject": 28,
+          "precision": 0.991453,
+          "recall_1to1": 0.628881,
+          "cost": 1650.0
+        }
+      },
+      {
+        "scenario": "strict_precision_100",
+        "cost_weights": {
+          "name": "strict_precision_100",
+          "wrong_auto_accept": 100.0,
+          "manual_review": 1.0,
+          "missed_true_match_reject": 5.0
+        },
+        "selected": {
+          "accept_threshold": 0.99,
+          "reject_threshold": 0.15,
+          "auto_accepted": 1287,
+          "tp_accept": 1276,
+          "fp_accept": 11,
+          "review_count": 960,
+          "fn_reject": 28,
+          "precision": 0.991453,
+          "recall_1to1": 0.628881,
+          "cost": 2200.0
+        }
+      },
+      {
+        "scenario": "high_review_cost",
+        "cost_weights": {
+          "name": "high_review_cost",
+          "wrong_auto_accept": 50.0,
+          "manual_review": 3.0,
+          "missed_true_match_reject": 5.0
+        },
+        "selected": {
+          "accept_threshold": 0.99,
+          "reject_threshold": 0.3,
+          "auto_accepted": 1287,
+          "tp_accept": 1276,
+          "fp_accept": 11,
+          "review_count": 934,
+          "fn_reject": 39,
+          "precision": 0.991453,
+          "recall_1to1": 0.628881,
+          "cost": 3547.0
+        }
+      },
+      {
+        "scenario": "high_miss_cost",
+        "cost_weights": {
+          "name": "high_miss_cost",
+          "wrong_auto_accept": 50.0,
+          "manual_review": 1.0,
+          "missed_true_match_reject": 15.0
+        },
+        "selected": {
+          "accept_threshold": 0.99,
+          "reject_threshold": 0.15,
+          "auto_accepted": 1287,
+          "tp_accept": 1276,
+          "fp_accept": 11,
+          "review_count": 960,
+          "fn_reject": 28,
+          "precision": 0.991453,
+          "recall_1to1": 0.628881,
+          "cost": 1930.0
+        }
+      }
+    ],
+    "selected_on": "val_tuning slice",
+    "test_split_used": false
+  },
+  "validation_summary": {
+    "pr_auc": 0.985504,
+    "roc_auc": 0.998949,
+    "brier": 0.004598,
+    "precision": 0.991453,
+    "recall": 0.628881,
+    "f1": 0.769602,
+    "false_accept_rate": 0.008547,
+    "inference_speed_ms_per_1k": 0.582
+  },
+  "comparison": {
+    "rules": {
+      "precision": 1.0,
+      "recall": 0.0,
+      "pr_auc": 0.563488
+    },
+    "logistic_regression": {
+      "precision": 0.991453,
+      "recall": 0.628881,
+      "pr_auc": 0.976516
+    }
+  },
+  "artifact_size_mb": 0.0024
+}

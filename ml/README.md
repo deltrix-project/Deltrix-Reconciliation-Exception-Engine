@@ -1,82 +1,40 @@
-# R4 Data and Model Reproduction
+# Deltrix ML Service
 
-Run these commands from the repository root in a Python environment with `ml/requirements.txt` installed. The generated CSVs and model files stay under ignored `ml/data/` and `ml/artifacts/`.
+FastAPI scoring, root-cause classification, and post-prediction AI copilot service (`ml/scoring_service.py`), plus offline synthetic data generation, training, and evaluation scripts.
 
-## Rebuild the 50,000-row dataset and model artifacts
+> **Important:** All datasets and evaluation metrics are **synthetic data**. Do not treat benchmark numbers as real supplier feed performance.
 
-```powershell
-python -B ml\generate_v2.py --books-count 50000 --output-dir ml\data\50k
-python -B ml\split_dataset.py --data-dir ml\data\50k --output-dir ml\data\50k\splits --seed 42
-python -B ml\train_model.py --splits-dir ml\data\50k\splits --artifact-dir ml\artifacts\m08 --include-gradient-boosting
-```
-
-The generator creates the books, supplier and answer-key CSV files. The split command groups related invoice families and writes deterministic train, validation and test folders. Training reads train and validation only and saves the logistic-regression and optional gradient-boosting artifacts used below.
-
-## Reproduce M15 on validation
-
-```powershell
-python -B ml\analyze_robustness.py --splits-dir ml\data\50k\splits --artifact-dir ml\artifacts\m08
-```
-
-This checks a held-out adjacent-digit invoice transposition on validation records. It does not read the test split.
-
-## Final M16 evaluation
-
-After the model and thresholds are frozen, run the final evaluation once:
+- **Documentation:** See [docs/ml.md](../docs/ml.md) for the verified pipeline diagram, committed `ml/artifacts/v3/latest.json` registry, synthetic test benchmarks, guardrails, and copilot fallback chain. See [docs/evaluation_v3.md](../docs/evaluation_v3.md) for the full evaluation report and plots.
+- **Pinned runtime:** Python `3.12` and `ml/requirements.txt` (`scikit-learn==1.4.2` required so committed `.joblib` artifacts load cleanly). Docker installs `libgomp1` for `HistGradientBoostingClassifier`.
+- **Active committed artifacts (`ml/artifacts/v3/`):**
+  - `scorer-v3-hgb-20261213.joblib` (default champion)
+  - `scorer-v3-rf-20261213.joblib`
+  - `scorer-v3-logreg-20261213.joblib`
+  - `cause-v3-20261213.joblib`
+  - `latest.json`, `benchmarks_v3.json`
+- **Serve locally:**
 
 ```powershell
-python -B ml\evaluate_final.py --splits-dir ml\data\50k\splits --artifact-dir ml\artifacts\m08 --split test
+$env:DELTRIX_ARTIFACT_DIR = "ml\artifacts\v3"
+.\ml\.venv\Scripts\python.exe -m uvicorn ml.scoring_service:app --host 127.0.0.1 --port 8000
 ```
 
-The evaluator uses the fixed M12 thresholds and compares the rule baseline, logistic regression and gradient boosting. It builds every same-normalized-vendor candidate pair without using the answer key to propose candidates or calculate features. The answer key is used only for evaluation metrics. The command writes the metrics JSON under ignored `ml/data/` and the report charts under `docs/figures/`.
-
-Do not use test results to change features, model parameters or thresholds. To preview the report pipeline without opening test data, run the same command with `--split validation`.
-
----
-
-## v3 Quick Start (Realistic Multi-Vendor Pipeline)
-
-The v3 pipeline adds 24-month realistic synthetic data (`ml/generate_v3.py`), extended pair + block-context features (`ml/features_v3.py`), vendor/family/time-disjoint splits (`ml/split_dataset_v3.py`), leakage checks (`ml/check_leakage_v3.py`), grouped-CV model training + calibration + cost-sensitive threshold tuning (`ml/train_v3.py`), a calibrated root-cause classifier (`ml/cause_classifier.py`), and a bounded group-payment detector (`ml/group_detector.py`).
-
-### Run the full v3 pipeline (PowerShell)
+- **Run tests:**
 
 ```powershell
-# 1. Generate 60,000 books records (realistic difficulty, seed 42)
-python -B ml\generate_v3.py --seed 42 --books-count 60000 --output-dir ml\data\v3 --difficulty realistic
-
-# 2. Split into train, val_temporal, val_vendor, val_calibration, val_tuning, and sealed test
-python -B ml\split_dataset_v3.py --data-dir ml\data\v3 --output-dir ml\data\v3\splits --seed 42
-
-# 3. Verify zero vendor, family, composite-key, or temporal leakage
-python -B ml\check_leakage_v3.py --splits-dir ml\data\v3\splits
-
-# 4. Train, cross-validate by vendor, calibrate, and tune thresholds (validation only)
-python -B ml\train_v3.py --splits-dir ml\data\v3\splits --artifact-dir ml\artifacts\v3 --manifest ml\data\v3\manifest.json --seed 42
-
-# 5. Run final evaluation once on sealed test and generate docs/evaluation_v3.md + docs/figures/v3-*.png
-python -B ml\evaluate_v3.py --splits-dir ml\data\v3\splits --v3-artifacts ml\artifacts\v3 --v1-artifacts ml\artifacts\m08 --manifest ml\data\v3\manifest.json --seed 42
+.\ml\.venv\Scripts\python.exe -m pytest ml\tests -v
 ```
 
-Or run all five steps with logging via:
+- **Offline scoring CLI:**
+
+```powershell
+.\ml\.venv\Scripts\python.exe -m ml.score_offline
+```
+
+- **Regenerate v3 synthetic dataset & retrain (optional, not required to run the app):**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ml\run_v3_pipeline.ps1 -Seed 42 -BooksCount 60000 -Difficulty realistic
 ```
 
-### Committed Model Files and Selecting v1 vs v3 in Serving
-
-- The v3 champion scorer (`scorer-v3-YYYYMMDD.joblib`), root-cause classifier (`cause_classifier-v3-YYYYMMDD.joblib`), metadata JSONs, and `latest.json` live under `ml/artifacts/v3/` and are committed (exception added to `.gitignore`), so a fresh clone can serve immediately without retraining.
-- Datasets under `ml/data/` remain ignored and can be regenerated byte-identically from `seed` and `manifest.json`.
-- Select the served model directory with `DELTRIX_ARTIFACT_DIR`:
-
-```powershell
-# Serve v3 champion
-$env:DELTRIX_ARTIFACT_DIR = "ml\artifacts\v3"
-python -m uvicorn ml.scoring_service:app --host 127.0.0.1 --port 8000
-
-# Serve legacy M08 v1 model (when local ml\artifacts\m08 exists)
-$env:DELTRIX_ARTIFACT_DIR = "ml\artifacts\m08"
-python -m uvicorn ml.scoring_service:app --host 127.0.0.1 --port 8000
-```
-
-> **Backend Follow-up Note:** To benefit from alias matching, the Spring backend must send one multi-vendor block per client and period instead of one block per normalised vendor; no Java was changed here.
+*(Note: `backend/src/main/java/com/deltrix/ml/LiveMlClient.java` already implements multi-vendor blocking and `POST /classify-causes` integration.)*
