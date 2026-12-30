@@ -145,42 +145,34 @@ public final class Normalizer {
         if (headers == null || headers.isEmpty()) {
             throw new IllegalArgumentException("CSV header row is required");
         }
-
         Set<String> actualHeaders = new HashSet<>();
-
+        List<String> normalizedHeaders = new java.util.ArrayList<>();
         for (int i = 0; i < headers.size(); i++) {
             String header = headers.get(i);
-
             if (header == null) {
                 throw new IllegalArgumentException("CSV headers must not be empty");
             }
-
             String cleaned = header.trim();
             if (i == 0) {
                 cleaned = stripUtf8Bom(cleaned);
             }
-
             String normalized = cleaned.toLowerCase(Locale.ROOT);
-
             if (normalized.isEmpty()) {
                 throw new IllegalArgumentException("CSV headers must not be empty");
             }
-
             if (!actualHeaders.add(normalized)) {
                 throw new IllegalArgumentException("Duplicate CSV header: " + normalized);
             }
+            normalizedHeaders.add(normalized);
         }
-
         for (String required : REQUIRED_HEADERS) {
             if (!actualHeaders.contains(required)) {
                 throw new IllegalArgumentException("Missing required CSV header: " + required);
             }
         }
-
-        return headers.stream()
-                .map(String::trim)
-                .toList();
+        return List.copyOf(normalizedHeaders);
     }
+
 
     public static String stripUtf8Bom(String value) {
         if (value == null || value.isEmpty()) {
