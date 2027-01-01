@@ -130,4 +130,11 @@ class NormalizerTest {
         assertEquals("id", Normalizer.stripUtf8Bom("\uFEFFid"));
         assertEquals("vendor", Normalizer.stripUtf8Bom("vendor"));
     }
+    @Test
+    void normalizeInvoicePreservesSupplementaryUnicodeLetters() {
+        String input = new String(Character.toChars(0x10428));
+        String expected = new String(Character.toChars(0x10400));
+
+        assertEquals(expected, Normalizer.normalizeInvoice(input));
+    }
 }

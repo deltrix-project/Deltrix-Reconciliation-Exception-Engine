@@ -1,3 +1,4 @@
+
 package com.deltrix.imports;
 
 import java.math.BigDecimal;
@@ -37,19 +38,21 @@ public final class Normalizer {
         String upper = raw.toUpperCase(Locale.ROOT);
         StringBuilder normalized = new StringBuilder(upper.length());
 
-        for (int i = 0; i < upper.length(); i++) {
-            char character = upper.charAt(i);
-            if (Character.isLetterOrDigit(character)) {
-                normalized.append(character);
-            }
+        upper.codePoints()
+                .filter(Character::isLetterOrDigit)
+                .forEach(normalized::appendCodePoint);
+
+        int characterCount =
+                normalized.codePointCount(0, normalized.length());
+
+        if (characterCount == 0) {
+            throw new IllegalArgumentException(
+                    "Invoice must contain letters or digits");
         }
 
-        if (normalized.isEmpty()) {
-            throw new IllegalArgumentException("Invoice must contain letters or digits");
-        }
-
-        if (normalized.length() > 60) {
-            throw new IllegalArgumentException("Invoice must not exceed 60 characters");
+        if (characterCount > 60) {
+            throw new IllegalArgumentException(
+                    "Invoice must not exceed 60 characters");
         }
 
         return normalized.toString();
@@ -67,7 +70,8 @@ public final class Normalizer {
         }
 
         if (normalized.length() > 60) {
-            throw new IllegalArgumentException("Vendor must not exceed 60 characters");
+            throw new IllegalArgumentException(
+                    "Vendor must not exceed 60 characters");
         }
 
         return normalized;
@@ -82,7 +86,8 @@ public final class Normalizer {
             return LocalDate.parse(raw.trim(), DATE_FORMATTER);
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException(
-                    "Date must be a valid date in uuuu-MM-dd format", exception);
+                    "Date must be a valid date in uuuu-MM-dd format",
+                    exception);
         }
     }
 
@@ -94,44 +99,56 @@ public final class Normalizer {
         String value = raw.trim();
 
         if (SCIENTIFIC_NOTATION.matcher(value).matches()) {
-            throw new IllegalArgumentException("Scientific notation is not allowed");
+            throw new IllegalArgumentException(
+                    "Scientific notation is not allowed");
         }
 
         final BigDecimal amount;
+
         try {
             amount = new BigDecimal(value);
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Amount must be a valid decimal number", exception);
+            throw new IllegalArgumentException(
+                    "Amount must be a valid decimal number", exception);
         }
 
         if (amount.scale() > 2) {
-            throw new IllegalArgumentException("Amount must have at most 2 decimal places");
+            throw new IllegalArgumentException(
+                    "Amount must have at most 2 decimal places");
         }
 
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Amount must be greater than zero");
+            throw new IllegalArgumentException(
+                    "Amount must be greater than zero");
         }
 
         if (amount.compareTo(MAX_AMOUNT) > 0) {
-            throw new IllegalArgumentException("Amount exceeds the maximum supported value");
+            throw new IllegalArgumentException(
+                    "Amount exceeds the maximum supported value");
         }
 
         return amount.setScale(2, RoundingMode.UNNECESSARY);
     }
 
-    public static int parseUniqueId(String raw, Set<Integer> seenIds) {
+    public static int parseUniqueId(
+            String raw, Set<Integer> seenIds) {
+
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("ID is required");
         }
+
         if (seenIds == null) {
-            throw new IllegalArgumentException("ID tracking set is required");
+            throw new IllegalArgumentException(
+                    "ID tracking set is required");
         }
 
         final int id;
+
         try {
             id = Integer.parseInt(raw.trim());
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("ID must be an integer", exception);
+            throw new IllegalArgumentException(
+                    "ID must be an integer", exception);
         }
 
         if (!seenIds.add(id)) {
@@ -143,36 +160,51 @@ public final class Normalizer {
 
     public static List<String> validateHeaders(List<String> headers) {
         if (headers == null || headers.isEmpty()) {
-            throw new IllegalArgumentException("CSV header row is required");
+            throw new IllegalArgumentException(
+                    "CSV header row is required");
         }
+
         Set<String> actualHeaders = new HashSet<>();
         List<String> normalizedHeaders = new java.util.ArrayList<>();
+
         for (int i = 0; i < headers.size(); i++) {
             String header = headers.get(i);
+
             if (header == null) {
-                throw new IllegalArgumentException("CSV headers must not be empty");
+                throw new IllegalArgumentException(
+                        "CSV headers must not be empty");
             }
+
             String cleaned = header.trim();
+
             if (i == 0) {
                 cleaned = stripUtf8Bom(cleaned);
             }
+
             String normalized = cleaned.toLowerCase(Locale.ROOT);
+
             if (normalized.isEmpty()) {
-                throw new IllegalArgumentException("CSV headers must not be empty");
+                throw new IllegalArgumentException(
+                        "CSV headers must not be empty");
             }
+
             if (!actualHeaders.add(normalized)) {
-                throw new IllegalArgumentException("Duplicate CSV header: " + normalized);
+                throw new IllegalArgumentException(
+                        "Duplicate CSV header: " + normalized);
             }
+
             normalizedHeaders.add(normalized);
         }
+
         for (String required : REQUIRED_HEADERS) {
             if (!actualHeaders.contains(required)) {
-                throw new IllegalArgumentException("Missing required CSV header: " + required);
+                throw new IllegalArgumentException(
+                        "Missing required CSV header: " + required);
             }
         }
+
         return List.copyOf(normalizedHeaders);
     }
-
 
     public static String stripUtf8Bom(String value) {
         if (value == null || value.isEmpty()) {
