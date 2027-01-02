@@ -2,6 +2,8 @@ package com.deltrix.common;
 
 import java.util.Locale;
 
+import com.deltrix.config.ApiException;
+
 public enum Source {
     BOOKS,
     SUPPLIER;
