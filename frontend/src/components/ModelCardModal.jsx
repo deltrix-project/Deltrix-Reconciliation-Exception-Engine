@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { getMlInfo } from "../api/ml";
 
 export function ModelCardModal({ isOpen, onClose, initialInfo = null }) {

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { analyzeWithCopilot } from "../api/ai";
 
 export function AiCopilotCard({

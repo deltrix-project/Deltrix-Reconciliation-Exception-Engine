@@ -1,5 +1,3 @@
-import React from "react";
-
 export function DegradedBanner({ mlInfo, modelVersion, className = "" }) {
   const version =
     modelVersion ?? mlInfo?.modelVersion ?? mlInfo?.model_version ?? "";
