@@ -1,14 +1,20 @@
-
-package com.deltrix.cases;
-
 package com.deltrix.cases;
 
 import com.deltrix.config.ApiException;
 import com.deltrix.common.CaseStatus;
+
+import java.util.Objects;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
 import com.deltrix.common.CaseEventType;
 import com.deltrix.common.UserRole;
 import com.deltrix.imports.SourceRecordRepository;
 import com.deltrix.security.UserPrincipal;
+
+import jakarta.persistence.EntityManager;
+import jakarta.transaction.Transactional;
 
 @Service
 public class CaseService {
@@ -42,6 +48,10 @@ public class CaseService {
                 .orElseThrow(() ->
                         ApiException.notFound(
                                 "Case not found: " + caseId));
+    }
+
+    public ExceptionCase getCase(Long caseId) {
+        return requireCase(caseId);
     }
 
     // BLOCK 4: Version validation
