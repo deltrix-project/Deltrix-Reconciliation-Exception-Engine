@@ -1,21 +1,14 @@
-package com.deltrix.config;
+package com.deltrix.security;
 
-import com.deltrix.common.ErrorResponse;
-import com.deltrix.security.JwtAuthFilter;
-import com.deltrix.security.UserPrincipal;
-import com.deltrix.security.UserRepository;
-
+import com.deltrix.config.ErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;

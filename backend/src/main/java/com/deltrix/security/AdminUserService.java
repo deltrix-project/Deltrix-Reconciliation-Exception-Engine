@@ -1,6 +1,6 @@
 package com.deltrix.security;
 
-import com.deltrix.common.ApiException;
+import com.deltrix.config.ApiException;
 
 import com.deltrix.common.UserRole;
 import org.springframework.security.core.Authentication;
