@@ -1,7 +1,7 @@
 
 package com.deltrix.cases;
 
-import com.deltrix.common.ApiException;
+import com.deltrix.config.ApiException;
 import com.deltrix.common.CaseStatus;
 import com.deltrix.common.CaseEventType;
 import com.deltrix.common.UserRole;
