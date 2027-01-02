@@ -1,20 +1,14 @@
 
 package com.deltrix.cases;
 
+package com.deltrix.cases;
+
 import com.deltrix.config.ApiException;
 import com.deltrix.common.CaseStatus;
 import com.deltrix.common.CaseEventType;
 import com.deltrix.common.UserRole;
 import com.deltrix.imports.SourceRecordRepository;
 import com.deltrix.security.UserPrincipal;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import jakarta.persistence.EntityManager;
-
-import java.util.Objects;
 
 @Service
 public class CaseService {
