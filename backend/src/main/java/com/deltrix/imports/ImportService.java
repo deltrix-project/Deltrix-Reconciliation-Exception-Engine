@@ -373,7 +373,7 @@ public class ImportService {
 
                 // Canonical contract: 1-based file line number including header.
                 int fileLineNumber =
-                        Math.toIntExact(record.getRecordNumber()) + 1;
+                        Math.toIntExact(record.getRecordNumber() + 1);
 
                 if (record.size() != EXPECTED_COLUMN_COUNT) {
                     errors.add(new RowValidationError(
