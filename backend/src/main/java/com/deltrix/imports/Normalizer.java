@@ -130,9 +130,7 @@ public final class Normalizer {
         return amount.setScale(2, RoundingMode.UNNECESSARY);
     }
 
-    public static int parseUniqueId(
-            String raw, Set<Integer> seenIds) {
-
+    public static int parseUniqueId(String raw, Set<Integer> seenIds) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("ID is required");
         }
@@ -175,11 +173,14 @@ public final class Normalizer {
                         "CSV headers must not be empty");
             }
 
-            String cleaned = header.trim();
+            // Strip BOM before trimming whitespace.
+            String cleaned = header;
 
             if (i == 0) {
                 cleaned = stripUtf8Bom(cleaned);
             }
+
+            cleaned = cleaned.trim();
 
             String normalized = cleaned.toLowerCase(Locale.ROOT);
 
