@@ -1,4 +1,3 @@
-
 package com.deltrix;
 
 import com.deltrix.cases.CaseDtos;
@@ -11,9 +10,13 @@ import com.deltrix.cases.ExceptionCaseRepository;
 import com.deltrix.common.CaseEventType;
 import com.deltrix.common.CaseStatus;
 import com.deltrix.common.UserRole;
+import com.deltrix.common.ExceptionCause;
+import com.deltrix.common.SettingsService;
+import com.deltrix.common.Source;
 
 import com.deltrix.config.ApiException;
 import com.deltrix.imports.SourceRecordRepository;
+import com.deltrix.imports.SourceRecord;
 import com.deltrix.security.UserPrincipal;
 
 import jakarta.persistence.EntityManager;
@@ -26,6 +29,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 
@@ -729,4 +735,241 @@ class ReconciliationAndCaseIntegrationTest {
 
         verifyNoInteractions(eventRepository);
     }
+
+    // BLOCK 22: Creation fixtures and simulated generated identifiers
+
+    private SourceRecord persistedRecord() {
+        SourceRecord record = mock(SourceRecord.class);
+        when(record.getId()).thenReturn(42L);
+        return record;
+    }
+
+    private SettingsService.SettingsPayload creationSettings(
+            int defaultDays, Map<String, Integer> causeDays) {
+        return new SettingsService.SettingsPayload(
+                new BigDecimal("1.00"),
+                new BigDecimal("0.90"),
+                new BigDecimal("0.30"),
+                defaultDays,
+                causeDays);
+    }
+
+    private void allowNewCaseSave() {
+        when(caseRepository.saveAndFlush(any(ExceptionCase.class)))
+                .thenAnswer(invocation -> {
+                    ExceptionCase c = invocation.getArgument(0);
+                    // These are simulated database-generated values,
+                    // not proof of real Hibernate version initialization.
+                    assertNull(c.getId());
+                    assertNull(c.getVersion());
+                    c.setId(CASE_ID);
+                    c.setVersion(0);
+                    return c;
+                });
+        allowEventSave();
+    }
+
+    private void assertNoCreationWrites() {
+        verifyNoInteractions(caseRepository, eventRepository, entityManager);
+    }
+
+    // BLOCK 23: Deterministic causes and cause-specific SLA
+
+    @Test
+    void unmatchedBooksCreatesOpenCaseAndCreatedEvent() {
+        SourceRecord record = persistedRecord();
+        allowNewCaseSave();
+        LocalDate before = LocalDate.now();
+
+        ExceptionCase created = caseService.createUnmatchedCase(
+                7L, "2026-12", record, Source.BOOKS,
+                new BigDecimal("1250.50"),
+                creationSettings(9, Map.of("MISSING_IN_SUPPLIER_DATA", 7)));
+
+        LocalDate after = LocalDate.now();
+        assertEquals(CASE_ID, created.getId());
+        assertEquals(7L, created.getClientId());
+        assertEquals("2026-12", created.getFirstPeriod());
+        assertEquals(42L, created.getRecordId());
+        assertEquals(ExceptionCause.MISSING_IN_SUPPLIER_DATA, created.getCause());
+        assertEquals(new BigDecimal("1250.50"), created.getValueAmount());
+        assertEquals(CaseStatus.OPEN, created.getStatus());
+        assertNull(created.getOwnerId());
+        assertFalse(created.getDueDate().isBefore(before.plusDays(7)));
+        assertFalse(created.getDueDate().isAfter(after.plusDays(7)));
+
+        ArgumentCaptor<CaseEvent> captor = ArgumentCaptor.forClass(CaseEvent.class);
+        var order = inOrder(caseRepository, eventRepository, entityManager);
+        order.verify(caseRepository).saveAndFlush(created);
+        order.verify(eventRepository).saveAndFlush(captor.capture());
+        CaseEvent event = captor.getValue();
+        assertEquals(CASE_ID, event.getExceptionId());
+        assertEquals(CaseEventType.CREATED, event.getEventType());
+        assertNull(event.getActorId());
+        assertTrue(event.getNote().contains("MISSING_IN_SUPPLIER_DATA"));
+        order.verify(entityManager).refresh(event);
+        order.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void unmatchedSupplierUsesSupplierSpecificCauseAndSla() {
+        SourceRecord record = persistedRecord();
+        allowNewCaseSave();
+        LocalDate before = LocalDate.now();
+
+        ExceptionCase created = caseService.createUnmatchedCase(
+                7L, "2026-12", record, Source.SUPPLIER,
+                new BigDecimal("80.00"),
+                creationSettings(9, Map.of("MISSING_IN_BOOKS", 3)));
+
+        LocalDate after = LocalDate.now();
+        assertEquals(ExceptionCause.MISSING_IN_BOOKS, created.getCause());
+        assertEquals(CaseStatus.OPEN, created.getStatus());
+        assertNull(created.getOwnerId());
+        assertFalse(created.getDueDate().isBefore(before.plusDays(3)));
+        assertFalse(created.getDueDate().isAfter(after.plusDays(3)));
+        verify(eventRepository).saveAndFlush(any(CaseEvent.class));
+    }
+
+    // BLOCK 24: Default SLA and exact money
+
+    @Test
+    void missingCauseOverrideUsesDefaultSla() {
+        SourceRecord record = persistedRecord();
+        allowNewCaseSave();
+        LocalDate before = LocalDate.now();
+
+        ExceptionCase created = caseService.createUnmatchedCase(
+                7L, "2026-12", record, Source.BOOKS,
+                new BigDecimal("100"), creationSettings(11, Map.of()));
+
+        LocalDate after = LocalDate.now();
+        assertFalse(created.getDueDate().isBefore(before.plusDays(11)));
+        assertFalse(created.getDueDate().isAfter(after.plusDays(11)));
+        assertEquals(new BigDecimal("100.00"), created.getValueAmount());
+        verify(eventRepository).saveAndFlush(any(CaseEvent.class));
+    }
+
+    @Test
+    void nullCauseOverridesUseDefaultSla() {
+        SourceRecord record = persistedRecord();
+        allowNewCaseSave();
+        LocalDate before = LocalDate.now();
+
+        ExceptionCase created = caseService.createUnmatchedCase(
+                7L, "2026-12", record, Source.SUPPLIER,
+                new BigDecimal("9999999999999.99"), creationSettings(6, null));
+
+        LocalDate after = LocalDate.now();
+        assertEquals(new BigDecimal("9999999999999.99"), created.getValueAmount());
+        assertFalse(created.getDueDate().isBefore(before.plusDays(6)));
+        assertFalse(created.getDueDate().isAfter(after.plusDays(6)));
+        verify(eventRepository).saveAndFlush(any(CaseEvent.class));
+    }
+
+    // BLOCK 25: Invalid inputs must not create cases or audit events
+
+    @Test
+    void invalidCreationPeriodIsRejected() {
+        SourceRecord record = persistedRecord();
+        for (String period : List.of("2026-13", "2026-2", "not-a-period")) {
+            ApiException error = assertThrows(ApiException.class,
+                    () -> caseService.createUnmatchedCase(
+                            7L, period, record, Source.BOOKS,
+                            new BigDecimal("100.00"), creationSettings(7, Map.of())));
+            assertTrue(error.getMessage().contains("YYYY-MM"));
+        }
+        assertNoCreationWrites();
+    }
+
+    @Test
+    void negativeCreationValueIsRejected() {
+        SourceRecord record = persistedRecord();
+        ApiException error = assertThrows(ApiException.class,
+                () -> caseService.createUnmatchedCase(
+                        7L, "2026-12", record, Source.BOOKS,
+                        new BigDecimal("-0.01"), creationSettings(7, Map.of())));
+        assertTrue(error.getMessage().contains("non-negative"));
+        assertNoCreationWrites();
+    }
+
+    @Test
+    void excessiveMoneyScaleIsRejectedWithoutRounding() {
+        SourceRecord record = persistedRecord();
+        ApiException error = assertThrows(ApiException.class,
+                () -> caseService.createUnmatchedCase(
+                        7L, "2026-12", record, Source.BOOKS,
+                        new BigDecimal("1.001"), creationSettings(7, Map.of())));
+        assertTrue(error.getMessage().contains("scale 2"));
+        assertNoCreationWrites();
+    }
+
+    @Test
+    void excessiveMoneyPrecisionIsRejected() {
+        SourceRecord record = persistedRecord();
+        ApiException error = assertThrows(ApiException.class,
+                () -> caseService.createUnmatchedCase(
+                        7L, "2026-12", record, Source.BOOKS,
+                        new BigDecimal("10000000000000.00"), creationSettings(7, Map.of())));
+        assertTrue(error.getMessage().contains("DECIMAL(15,2)"));
+        assertNoCreationWrites();
+    }
+
+    @Test
+    void unpersistedRecordIsRejected() {
+        SourceRecord record = mock(SourceRecord.class);
+        ApiException error = assertThrows(ApiException.class,
+                () -> caseService.createUnmatchedCase(
+                        7L, "2026-12", record, Source.BOOKS,
+                        new BigDecimal("100.00"), creationSettings(7, Map.of())));
+        assertTrue(error.getMessage().contains("persisted source record"));
+        assertNoCreationWrites();
+    }
+
+    @Test
+    void missingSourceIsRejected() {
+        SourceRecord record = mock(SourceRecord.class);
+        ApiException error = assertThrows(ApiException.class,
+                () -> caseService.createUnmatchedCase(
+                        7L, "2026-12", record, null,
+                        new BigDecimal("100.00"), creationSettings(7, Map.of())));
+        assertTrue(error.getMessage().contains("Source is required"));
+        assertNoCreationWrites();
+    }
+
+    @Test
+    void invalidSlaSettingIsRejected() {
+        SourceRecord record = persistedRecord();
+        assertThrows(IllegalStateException.class,
+                () -> caseService.createUnmatchedCase(
+                        7L, "2026-12", record, Source.BOOKS,
+                        new BigDecimal("100.00"), creationSettings(0, Map.of())));
+        assertNoCreationWrites();
+    }
+
+    // BLOCK 26: Audit failure is propagated to the transactional caller
+
+    @Test
+    void createdEventFailureIsNotSwallowed() {
+        SourceRecord record = persistedRecord();
+        when(caseRepository.saveAndFlush(any(ExceptionCase.class)))
+                .thenAnswer(invocation -> {
+                    ExceptionCase c = invocation.getArgument(0);
+                    c.setId(CASE_ID);
+                    c.setVersion(0);
+                    return c;
+                });
+        IllegalStateException failure = new IllegalStateException("Audit persistence failed");
+        when(eventRepository.saveAndFlush(any(CaseEvent.class))).thenThrow(failure);
+
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> caseService.createUnmatchedCase(
+                        7L, "2026-12", record, Source.BOOKS,
+                        new BigDecimal("100.00"), creationSettings(7, Map.of()))));
+        verify(caseRepository).saveAndFlush(any(ExceptionCase.class));
+        verify(eventRepository).saveAndFlush(any(CaseEvent.class));
+        verifyNoInteractions(entityManager);
+        // A real database-backed test is still needed to prove rollback.
+    }
+
 }
