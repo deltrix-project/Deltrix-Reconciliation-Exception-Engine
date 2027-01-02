@@ -1,5 +1,6 @@
 package com.deltrix;
 
+import com.deltrix.cases.CarryOverService;
 import com.deltrix.cases.CaseDtos;
 import com.deltrix.cases.CaseEvent;
 import com.deltrix.cases.CaseEventRepository;
@@ -15,11 +16,15 @@ import com.deltrix.common.SettingsService;
 import com.deltrix.common.Source;
 
 import com.deltrix.config.ApiException;
+import com.deltrix.imports.ImportBatch;
+import com.deltrix.imports.ImportBatchRepository;
 import com.deltrix.imports.SourceRecordRepository;
 import com.deltrix.imports.SourceRecord;
 import com.deltrix.security.UserPrincipal;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -972,4 +977,215 @@ class ReconciliationAndCaseIntegrationTest {
         // A real database-backed test is still needed to prove rollback.
     }
 
+
+    // BLOCK 27: Carry-over dependencies and fixtures
+    @Mock
+    private ImportBatchRepository carryBatchRepository;
+
+    @Mock
+    private SettingsService carrySettingsService;
+
+    @Mock
+    private TypedQuery<CaseEvent> carryProposalQuery;
+
+    private CarryOverService carryService() {
+        return new CarryOverService(caseRepository, eventRepository,
+                sourceRecordRepository, carryBatchRepository,
+                carrySettingsService, entityManager);
+    }
+
+    private ExceptionCase carryCase(CaseStatus status, Long clientId, String period) {
+        ExceptionCase c = new ExceptionCase();
+        c.setId(CASE_ID);
+        c.setClientId(clientId);
+        c.setFirstPeriod(period);
+        c.setStatus(status);
+        c.setOwnerId(OWNER_ID);
+        c.setVersion(3);
+        c.setRecordId(101L);
+        c.setDueDate(LocalDate.of(2026, 11, 30));
+        when(caseRepository.findById(CASE_ID)).thenReturn(Optional.of(c));
+        return c;
+    }
+
+    private SourceRecord carryRecord(Long id, Long batchId) {
+        SourceRecord record = mock(SourceRecord.class);
+        when(record.getBatchId()).thenReturn(batchId);
+        when(sourceRecordRepository.findById(id)).thenReturn(Optional.of(record));
+        return record;
+    }
+
+    private void carryBatches(Long candidateClient, String candidatePeriod) {
+        ImportBatch original = new ImportBatch(7L, Source.BOOKS,
+                "2026-11", "original", 1, 0);
+        ImportBatch candidate = new ImportBatch(candidateClient, Source.SUPPLIER,
+                candidatePeriod, "candidate", 1, 0);
+        when(carryBatchRepository.findById(201L)).thenReturn(Optional.of(original));
+        when(carryBatchRepository.findById(202L)).thenReturn(Optional.of(candidate));
+    }
+
+    private void carryMatchingRecords(String vendor, String invoice, String amount) {
+        SourceRecord original = carryRecord(101L, 201L);
+        SourceRecord candidate = carryRecord(102L, 202L);
+        carryBatches(7L, "2026-12");
+        when(original.getId()).thenReturn(101L);
+        when(candidate.getId()).thenReturn(102L);
+        when(carrySettingsService.getMatchTolerance()).thenReturn(new BigDecimal("1.00"));
+        when(original.getVendorNorm()).thenReturn("VENDOR1");
+        when(original.getInvoiceNorm()).thenReturn("INV1001");
+        when(candidate.getVendorNorm()).thenReturn(vendor);
+        // Short-circuit comparisons do not access every field on mismatches.
+        lenient().when(candidate.getInvoiceNorm()).thenReturn(invoice);
+        lenient().when(original.getAmount()).thenReturn(new BigDecimal("100.00"));
+        lenient().when(candidate.getAmount()).thenReturn(new BigDecimal(amount));
+    }
+
+    private void carryExistingProposals(List<CaseEvent> events) {
+        when(entityManager.createQuery(anyString(), eq(CaseEvent.class)))
+                .thenReturn(carryProposalQuery);
+        when(carryProposalQuery.setParameter("caseId", CASE_ID)).thenReturn(carryProposalQuery);
+        when(carryProposalQuery.setParameter("eventType", CaseEventType.CLOSURE_PROPOSED))
+                .thenReturn(carryProposalQuery);
+        when(carryProposalQuery.setLockMode(LockModeType.PESSIMISTIC_READ))
+                .thenReturn(carryProposalQuery);
+        when(carryProposalQuery.setMaxResults(1)).thenReturn(carryProposalQuery);
+        when(carryProposalQuery.getResultList()).thenReturn(events);
+    }
+
+    private boolean proposeCarryOver() {
+        return carryService().proposeClosureForCandidate(7L, "2026-12", CASE_ID, 102L);
+    }
+
+    private void assertNoCarryWrites() {
+        verifyNoInteractions(eventRepository);
+        verify(caseRepository, never()).saveAndFlush(any(ExceptionCase.class));
+        verify(caseRepository, never()).save(any(ExceptionCase.class));
+    }
+
+    // BLOCK 28: Positive matching and immutable case fields
+    @Test
+    void matchingCarryOverAppendsSystemEventWithoutChangingCase() {
+        ExceptionCase c = carryCase(CaseStatus.OPEN, 7L, "2026-11");
+        carryMatchingRecords("VENDOR1", "INV1001", "100.50");
+        carryExistingProposals(List.of());
+        assertTrue(proposeCarryOver());
+        ArgumentCaptor<CaseEvent> captor = ArgumentCaptor.forClass(CaseEvent.class);
+        verify(eventRepository).saveAndFlush(captor.capture());
+        CaseEvent event = captor.getValue();
+        assertEquals(CASE_ID, event.getExceptionId());
+        assertEquals(CaseEventType.CLOSURE_PROPOSED, event.getEventType());
+        assertNull(event.getActorId());
+        assertTrue(event.getNote().contains("2026-12"));
+        assertEquals(CaseStatus.OPEN, c.getStatus());
+        assertEquals(OWNER_ID, c.getOwnerId());
+        assertEquals(Integer.valueOf(3), c.getVersion());
+        assertEquals(LocalDate.of(2026, 11, 30), c.getDueDate());
+        verify(caseRepository, never()).saveAndFlush(any(ExceptionCase.class));
+        verify(caseRepository, never()).save(any(ExceptionCase.class));
+        verify(entityManager).refresh(c, LockModeType.PESSIMISTIC_WRITE);
+        verify(carryProposalQuery).setLockMode(LockModeType.PESSIMISTIC_READ);
+    }
+
+    @Test
+    void carryOverAtExactToleranceIsEligible() {
+        carryCase(CaseStatus.INVESTIGATING, 7L, "2026-11");
+        carryMatchingRecords("VENDOR1", "INV1001", "99.00");
+        carryExistingProposals(List.of());
+        assertTrue(proposeCarryOver());
+        verify(eventRepository).saveAndFlush(any(CaseEvent.class));
+    }
+
+    @Test
+    void escalatedCaseCanReceiveProposalWithoutResolution() {
+        ExceptionCase c = carryCase(CaseStatus.ESCALATED, 7L, "2026-11");
+        carryMatchingRecords("VENDOR1", "INV1001", "100.00");
+        carryExistingProposals(List.of());
+        assertTrue(proposeCarryOver());
+        assertEquals(CaseStatus.ESCALATED, c.getStatus());
+        verify(eventRepository).saveAndFlush(any(CaseEvent.class));
+    }
+
+    // BLOCK 29: Matching and provenance rejection
+    @Test
+    void carryOverOutsideToleranceIsRejected() {
+        carryCase(CaseStatus.OPEN, 7L, "2026-11");
+        carryMatchingRecords("VENDOR1", "INV1001", "101.01");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void carryOverDifferentVendorIsRejected() {
+        carryCase(CaseStatus.OPEN, 7L, "2026-11");
+        carryMatchingRecords("OTHER", "INV1001", "100.00");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void carryOverDifferentInvoiceIsRejected() {
+        carryCase(CaseStatus.OPEN, 7L, "2026-11");
+        carryMatchingRecords("VENDOR1", "OTHER", "100.00");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void carryOverDifferentCaseClientIsRejected() {
+        carryCase(CaseStatus.OPEN, 8L, "2026-11");
+        assertFalse(proposeCarryOver());
+        verifyNoInteractions(sourceRecordRepository, carryBatchRepository);
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void carryOverDifferentCandidateClientIsRejected() {
+        carryCase(CaseStatus.OPEN, 7L, "2026-11");
+        carryRecord(101L, 201L);
+        carryRecord(102L, 202L);
+        carryBatches(8L, "2026-12");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void carryOverCandidateFromWrongPeriodIsRejected() {
+        carryCase(CaseStatus.OPEN, 7L, "2026-11");
+        carryRecord(101L, 201L);
+        carryRecord(102L, 202L);
+        carryBatches(7L, "2026-11");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    // BLOCK 30: Case eligibility and duplicate protection
+    @Test
+    void samePeriodCaseCannotReceiveCarryOverProposal() {
+        carryCase(CaseStatus.OPEN, 7L, "2026-12");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void futurePeriodCaseCannotReceiveCarryOverProposal() {
+        carryCase(CaseStatus.OPEN, 7L, "2027-01");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void resolvedCaseCannotReceiveCarryOverProposal() {
+        carryCase(CaseStatus.RESOLVED_MATCHED, 7L, "2026-11");
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
+
+    @Test
+    void existingCarryOverProposalPreventsDuplicateEvent() {
+        carryCase(CaseStatus.OPEN, 7L, "2026-11");
+        carryMatchingRecords("VENDOR1", "INV1001", "100.00");
+        carryExistingProposals(List.of(new CaseEvent()));
+        assertFalse(proposeCarryOver());
+        assertNoCarryWrites();
+    }
 }
