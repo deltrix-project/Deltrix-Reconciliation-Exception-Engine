@@ -1,7 +1,7 @@
 package com.deltrix.config;
 
-import com.deltrix.common.ApiException;
-import com.deltrix.common.ErrorResponse;
+import com.deltrix.config.ApiException;
+import com.deltrix.config.ErrorResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;

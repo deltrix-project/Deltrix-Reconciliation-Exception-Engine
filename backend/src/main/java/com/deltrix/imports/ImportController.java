@@ -1,6 +1,6 @@
 package com.deltrix.imports;
 
-import com.deltrix.common.ApiException;
+import com.deltrix.config.ApiException;
 import com.deltrix.common.Source;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
