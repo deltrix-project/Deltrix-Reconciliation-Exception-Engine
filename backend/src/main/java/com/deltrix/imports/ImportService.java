@@ -6,8 +6,14 @@ import com.deltrix.common.Source;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ParameterizedPreparedStatementSetter;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -19,6 +25,9 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -36,99 +45,200 @@ import java.util.regex.Pattern;
 @Service
 public class ImportService {
 
+    static final int BATCH_SIZE = 2000;
+
+    static final String SOURCE_RECORD_INSERT_SQL = """
+            INSERT INTO source_records
+                (batch_id, row_id, vendor_raw, vendor_norm,
+                 invoice_raw, invoice_norm, invoice_date, amount)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """;
+
+    static final String IMPORT_ERROR_INSERT_SQL = """
+            INSERT INTO import_errors
+                (batch_id, `row_number`, field_name, message)
+            VALUES (?, ?, ?, ?)
+            """;
+
     private static final Pattern PERIOD_PATTERN = Pattern.compile("^\\d{4}-\\d{2}$");
-    private static final DateTimeFormatter PERIOD_FORMATTER = DateTimeFormatter.ofPattern("uuuu-MM")
-            .withResolverStyle(ResolverStyle.STRICT);
+
+    private static final DateTimeFormatter PERIOD_FORMATTER =
+            DateTimeFormatter.ofPattern("uuuu-MM")
+                    .withResolverStyle(ResolverStyle.STRICT);
+
     private static final int EXPECTED_COLUMN_COUNT = 5;
 
     private final ClientRepository clientRepository;
     private final ImportBatchRepository importBatchRepository;
-    private final SourceRecordRepository sourceRecordRepository;
     private final ImportErrorRepository importErrorRepository;
+    private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate importTransactionTemplate;
 
     public ImportService(
             ClientRepository clientRepository,
             ImportBatchRepository importBatchRepository,
-            SourceRecordRepository sourceRecordRepository,
-            ImportErrorRepository importErrorRepository
+            ImportErrorRepository importErrorRepository,
+            JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager transactionManager
     ) {
         this.clientRepository = clientRepository;
         this.importBatchRepository = importBatchRepository;
-        this.sourceRecordRepository = sourceRecordRepository;
         this.importErrorRepository = importErrorRepository;
+        this.jdbcTemplate = jdbcTemplate;
+
+        this.importTransactionTemplate = new TransactionTemplate(transactionManager);
+        this.importTransactionTemplate.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        );
     }
 
-    @Transactional
-    public ImportUploadResult importCsv(Long clientId, Source source, String period, byte[] fileBytes) {
-        String normalizedPeriod = validateAndNormalizeInputs(clientId, source, period, fileBytes);
+    public ImportUploadResult importCsv(
+            Long clientId,
+            Source source,
+            String period,
+            byte[] fileBytes
+    ) {
+        String normalizedPeriod =
+                validateAndNormalizeInputs(clientId, source, period, fileBytes);
 
         if (!clientRepository.existsById(clientId)) {
             throw ApiException.notFound("Client not found: " + clientId);
         }
 
         String sha256 = computeSha256(fileBytes);
-        Optional<ImportBatch> existing = importBatchRepository
-                .findByClientIdAndSourceAndPeriodAndFileSha256(clientId, source, normalizedPeriod, sha256);
+
+        Optional<ImportBatch> existing = findBatch(
+                clientId, source, normalizedPeriod, sha256
+        );
 
         if (existing.isPresent()) {
-            ImportBatch batch = existing.get();
-            int validRows = Math.max(0, batch.getRowCount() - batch.getErrorCount());
-            return new ImportUploadResult(
-                    batch.getId(),
-                    batch.getRowCount(),
-                    validRows,
-                    batch.getErrorCount(),
-                    true
-            );
+            return toDuplicateResult(existing.get());
         }
 
         ParsedBatch parsed = parseCsvBytes(fileBytes);
 
-        ImportBatch savedBatch = importBatchRepository.save(new ImportBatch(
-                clientId,
-                source,
-                normalizedPeriod,
-                sha256,
-                parsed.totalDataRows(),
-                parsed.errors().size()
-        ));
+        try {
+            Long batchId = importTransactionTemplate.execute(status -> {
+                ImportBatch savedBatch = importBatchRepository.saveAndFlush(
+                        new ImportBatch(
+                                clientId,
+                                source,
+                                normalizedPeriod,
+                                sha256,
+                                parsed.totalDataRows(),
+                                parsed.errors().size()
+                        )
+                );
 
-        Long batchId = savedBatch.getId();
+                Long savedBatchId = savedBatch.getId();
 
-        if (!parsed.validRows().isEmpty()) {
-            List<SourceRecord> entities = parsed.validRows().stream()
-                    .map(row -> new SourceRecord(
-                            batchId,
-                            row.id(),
-                            row.vendorRaw(),
-                            row.vendorNorm(),
-                            row.invoiceRaw(),
-                            row.invoiceNorm(),
-                            row.invoiceDate(),
-                            row.amount()
-                    ))
-                    .toList();
-            sourceRecordRepository.saveAll(entities);
+                insertSourceRecords(savedBatchId, parsed.validRows());
+                insertImportErrors(savedBatchId, parsed.errors());
+
+                return savedBatchId;
+            });
+
+            if (batchId == null) {
+                throw new IllegalStateException(
+                        "Import transaction completed without a batch ID"
+                );
+            }
+
+            return new ImportUploadResult(
+                    batchId,
+                    parsed.totalDataRows(),
+                    parsed.validRows().size(),
+                    parsed.errors().size(),
+                    false
+            );
+
+        } catch (DataIntegrityViolationException exception) {
+            /*
+             * The transaction has already rolled back before this catch.
+             * Look up the winning upload outside the failed transaction.
+             */
+            Optional<ImportBatch> racedBatch = findBatch(
+                    clientId, source, normalizedPeriod, sha256
+            );
+
+            if (racedBatch.isPresent()) {
+                return toDuplicateResult(racedBatch.get());
+            }
+
+            throw exception;
         }
+    }
 
-        if (!parsed.errors().isEmpty()) {
-            List<ImportError> errorEntities = parsed.errors().stream()
-                    .map(err -> new ImportError(
-                            batchId,
-                            err.rowNumber(),
-                            err.field(),
-                            truncate(err.message(), 300)
-                    ))
-                    .toList();
-            importErrorRepository.saveAll(errorEntities);
-        }
+    private Optional<ImportBatch> findBatch(
+            Long clientId,
+            Source source,
+            String period,
+            String sha256
+    ) {
+        return importBatchRepository
+                .findByClientIdAndSourceAndPeriodAndFileSha256(
+                        clientId, source, period, sha256
+                );
+    }
+
+    private ImportUploadResult toDuplicateResult(ImportBatch batch) {
+        int validRows = Math.max(0, batch.getRowCount() - batch.getErrorCount());
 
         return new ImportUploadResult(
-                batchId,
-                parsed.totalDataRows(),
-                parsed.validRows().size(),
-                parsed.errors().size(),
-                false
+                batch.getId(),
+                batch.getRowCount(),
+                validRows,
+                batch.getErrorCount(),
+                true
+        );
+    }
+
+    private void insertSourceRecords(Long batchId, List<ValidatedRow> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+
+        ParameterizedPreparedStatementSetter<ValidatedRow> setter =
+                (PreparedStatement statement, ValidatedRow row) -> {
+                    statement.setLong(1, batchId);
+                    statement.setInt(2, row.id());
+                    statement.setString(3, row.vendorRaw());
+                    statement.setString(4, row.vendorNorm());
+                    statement.setString(5, row.invoiceRaw());
+                    statement.setString(6, row.invoiceNorm());
+                    statement.setDate(7, Date.valueOf(row.invoiceDate()));
+                    statement.setBigDecimal(8, row.amount());
+                };
+
+        jdbcTemplate.batchUpdate(
+                SOURCE_RECORD_INSERT_SQL,
+                rows,
+                BATCH_SIZE,
+                setter
+        );
+    }
+
+    private void insertImportErrors(
+            Long batchId,
+            List<RowValidationError> errors
+    ) {
+        if (errors.isEmpty()) {
+            return;
+        }
+
+        ParameterizedPreparedStatementSetter<RowValidationError> setter =
+                (PreparedStatement statement, RowValidationError error) -> {
+                    statement.setLong(1, batchId);
+                    statement.setInt(2, error.rowNumber());
+                    statement.setString(3, error.field());
+                    statement.setString(4, truncate(error.message(), 300));
+                };
+
+        jdbcTemplate.batchUpdate(
+                IMPORT_ERROR_INSERT_SQL,
+                errors,
+                BATCH_SIZE,
+                setter
         );
     }
 
@@ -136,7 +246,9 @@ public class ImportService {
     public List<ImportBatchSummary> listImports(Long clientId) {
         List<ImportBatch> batches = (clientId == null)
                 ? importBatchRepository.findAllByOrderByCreatedAtDescIdDesc()
-                : importBatchRepository.findByClientIdOrderByCreatedAtDescIdDesc(clientId);
+                : importBatchRepository.findByClientIdOrderByCreatedAtDescIdDesc(
+                        clientId
+                );
 
         return batches.stream()
                 .map(ImportBatchSummary::from)
@@ -148,39 +260,60 @@ public class ImportService {
         if (importId == null) {
             throw ApiException.badRequest("importId is required");
         }
+
         if (!importBatchRepository.existsById(importId)) {
-            throw ApiException.notFound("Import batch not found: " + importId);
+            throw ApiException.notFound(
+                    "Import batch not found: " + importId
+            );
         }
 
-        return importErrorRepository.findByBatchIdOrderByRowNumberAscIdAsc(importId).stream()
+        return importErrorRepository
+                .findByBatchIdOrderByRowNumberAscIdAsc(importId)
+                .stream()
                 .map(ImportErrorDetail::from)
                 .toList();
     }
 
-    private String validateAndNormalizeInputs(Long clientId, Source source, String period, byte[] fileBytes) {
+    private String validateAndNormalizeInputs(
+            Long clientId,
+            Source source,
+            String period,
+            byte[] fileBytes
+    ) {
         if (clientId == null) {
             throw ApiException.badRequest("clientId is required");
         }
+
         if (source == null) {
             throw ApiException.badRequest("source is required");
         }
+
         if (period == null) {
-            throw ApiException.badRequest("period must be in YYYY-MM format");
+            throw ApiException.badRequest(
+                    "period must be in YYYY-MM format"
+            );
         }
 
         String trimmedPeriod = period.trim();
+
         if (!PERIOD_PATTERN.matcher(trimmedPeriod).matches()) {
-            throw ApiException.badRequest("period must be in YYYY-MM format");
+            throw ApiException.badRequest(
+                    "period must be in YYYY-MM format"
+            );
         }
 
         try {
             YearMonth.parse(trimmedPeriod, PERIOD_FORMATTER);
         } catch (RuntimeException exception) {
-            throw ApiException.badRequest("period must be a valid calendar month in YYYY-MM format");
+            throw ApiException.badRequest(
+                    "period must be a valid calendar month in YYYY-MM format"
+            );
         }
 
         if (fileBytes == null || fileBytes.length == 0) {
-            throw ApiException.badRequest("CSV file is required and must not be empty");
+            throw ApiException.badRequest(
+                    "CSV file is required and must not be empty"
+            );
         }
 
         return trimmedPeriod;
@@ -193,29 +326,38 @@ public class ImportService {
                 .build();
 
         try (Reader reader = new BufferedReader(
-                new InputStreamReader(new ByteArrayInputStream(fileBytes), StandardCharsets.UTF_8));
+                new InputStreamReader(
+                        new ByteArrayInputStream(fileBytes),
+                        StandardCharsets.UTF_8
+                )
+        );
              CSVParser parser = new CSVParser(reader, format)) {
 
             var iterator = parser.iterator();
+
             if (!iterator.hasNext()) {
                 throw ApiException.badRequest("CSV header row is required");
             }
 
             CSVRecord headerRecord = iterator.next();
+
             List<String> normalizedHeaders;
             try {
-                normalizedHeaders = Normalizer.validateHeaders(headerRecord.toList());
+                normalizedHeaders =
+                        Normalizer.validateHeaders(headerRecord.toList());
             } catch (IllegalArgumentException exception) {
                 throw ApiException.badRequest(exception.getMessage());
             }
 
             if (normalizedHeaders.size() != EXPECTED_COLUMN_COUNT) {
                 throw ApiException.badRequest(
-                        "Expected exactly " + EXPECTED_COLUMN_COUNT + " columns, found " + normalizedHeaders.size()
+                        "Expected exactly " + EXPECTED_COLUMN_COUNT
+                                + " columns, found " + normalizedHeaders.size()
                 );
             }
 
             Map<String, Integer> columnIndex = new HashMap<>();
+
             for (int i = 0; i < normalizedHeaders.size(); i++) {
                 columnIndex.put(normalizedHeaders.get(i), i);
             }
@@ -228,13 +370,17 @@ public class ImportService {
             while (iterator.hasNext()) {
                 CSVRecord record = iterator.next();
                 totalDataRows++;
-                int fileLineNumber = Math.toIntExact(record.getRecordNumber());
+
+                // Canonical contract: 1-based file line number including header.
+                int fileLineNumber =
+                        Math.toIntExact(record.getRecordNumber()) + 1;
 
                 if (record.size() != EXPECTED_COLUMN_COUNT) {
                     errors.add(new RowValidationError(
                             fileLineNumber,
                             "row",
-                            "Expected " + EXPECTED_COLUMN_COUNT + " columns, found " + record.size()
+                            "Expected " + EXPECTED_COLUMN_COUNT
+                                    + " columns, found " + record.size()
                     ));
                     continue;
                 }
@@ -249,7 +395,9 @@ public class ImportService {
                 try {
                     parsedId = Normalizer.parseUniqueId(rawId, seenIds);
                 } catch (IllegalArgumentException exception) {
-                    errors.add(new RowValidationError(fileLineNumber, "id", exception.getMessage()));
+                    errors.add(new RowValidationError(
+                            fileLineNumber, "id", exception.getMessage()
+                    ));
                     continue;
                 }
 
@@ -257,7 +405,9 @@ public class ImportService {
                 try {
                     vendorNorm = Normalizer.normalizeVendor(rawVendor);
                 } catch (IllegalArgumentException exception) {
-                    errors.add(new RowValidationError(fileLineNumber, "vendor", exception.getMessage()));
+                    errors.add(new RowValidationError(
+                            fileLineNumber, "vendor", exception.getMessage()
+                    ));
                     continue;
                 }
 
@@ -265,7 +415,9 @@ public class ImportService {
                 try {
                     invoiceNorm = Normalizer.normalizeInvoice(rawInvoice);
                 } catch (IllegalArgumentException exception) {
-                    errors.add(new RowValidationError(fileLineNumber, "invoice", exception.getMessage()));
+                    errors.add(new RowValidationError(
+                            fileLineNumber, "invoice", exception.getMessage()
+                    ));
                     continue;
                 }
 
@@ -273,7 +425,9 @@ public class ImportService {
                 try {
                     invoiceDate = Normalizer.parseDate(rawDate);
                 } catch (IllegalArgumentException exception) {
-                    errors.add(new RowValidationError(fileLineNumber, "date", exception.getMessage()));
+                    errors.add(new RowValidationError(
+                            fileLineNumber, "date", exception.getMessage()
+                    ));
                     continue;
                 }
 
@@ -281,7 +435,9 @@ public class ImportService {
                 try {
                     amount = Normalizer.parsePositiveAmount(rawAmount);
                 } catch (IllegalArgumentException exception) {
-                    errors.add(new RowValidationError(fileLineNumber, "amount", exception.getMessage()));
+                    errors.add(new RowValidationError(
+                            fileLineNumber, "amount", exception.getMessage()
+                    ));
                     continue;
                 }
 
@@ -297,8 +453,11 @@ public class ImportService {
             }
 
             return new ParsedBatch(totalDataRows, validRows, errors);
+
         } catch (IOException | UncheckedIOException exception) {
-            throw ApiException.badRequest("Unable to read CSV file: " + exception.getMessage());
+            throw ApiException.badRequest(
+                    "Unable to read CSV file: " + exception.getMessage()
+            );
         }
     }
 
@@ -308,7 +467,10 @@ public class ImportService {
             byte[] hash = digest.digest(content);
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 algorithm unavailable", exception);
+            throw new IllegalStateException(
+                    "SHA-256 algorithm unavailable",
+                    exception
+            );
         }
     }
 
@@ -316,6 +478,7 @@ public class ImportService {
         if (value == null || value.length() <= maxLength) {
             return value;
         }
+
         return value.substring(0, maxLength);
     }
 
@@ -330,7 +493,11 @@ public class ImportService {
     ) {
     }
 
-    private record RowValidationError(int rowNumber, String field, String message) {
+    private record RowValidationError(
+            int rowNumber,
+            String field,
+            String message
+    ) {
     }
 
     private record ParsedBatch(

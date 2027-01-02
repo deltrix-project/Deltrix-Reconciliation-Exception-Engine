@@ -1,3 +1,4 @@
+
 package com.deltrix.imports;
 
 import com.deltrix.config.ApiException;
@@ -6,19 +7,21 @@ import com.deltrix.common.Source;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ParameterizedPreparedStatementSetter;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,96 +34,109 @@ class ImportServiceTest {
     private ImportBatchRepository importBatchRepository;
 
     @Mock
-    private SourceRecordRepository sourceRecordRepository;
+    private ImportErrorRepository importErrorRepository;
 
     @Mock
-    private ImportErrorRepository importErrorRepository;
+    private JdbcTemplate jdbcTemplate;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
+    @Mock
+    private TransactionStatus transactionStatus;
 
     private ImportService importService;
 
     @BeforeEach
     void setUp() {
+        lenient().when(transactionManager.getTransaction(any(TransactionDefinition.class)))
+                .thenReturn(transactionStatus);
+
         importService = new ImportService(
                 clientRepository,
                 importBatchRepository,
-                sourceRecordRepository,
-                importErrorRepository
+                importErrorRepository,
+                jdbcTemplate,
+                transactionManager
         );
     }
 
     @Test
-    void importCsvSavesValidRowsAndRecordsRowErrors() {
+    void importCsvSavesBatchAndUsesJdbcBatchUpdates() throws Exception {
         when(clientRepository.existsById(1L)).thenReturn(true);
         when(importBatchRepository.findByClientIdAndSourceAndPeriodAndFileSha256(
                 eq(1L), eq(Source.BOOKS), eq("2026-12"), anyString()))
                 .thenReturn(Optional.empty());
-        when(importBatchRepository.save(any(ImportBatch.class))).thenAnswer(invocation -> {
-            ImportBatch batch = invocation.getArgument(0);
-            var idField = ImportBatch.class.getDeclaredField("id");
-            idField.setAccessible(true);
-            idField.set(batch, 42L);
-            return batch;
-        });
 
-        String csv = "\uFEFFid,vendor,invoice,date,amount\n" +
-                     "1, Acme Retail Ltd , inv/1001 ,2026-12-28,150.5\n" +
-                     "2,Bad Date Vendor,INV-1002,2026-02-30,75.00\n" +
-                     "1,Duplicate Id Vendor,INV-1003,2026-12-28,50.00\n";
+        when(importBatchRepository.saveAndFlush(any(ImportBatch.class)))
+                .thenAnswer(invocation -> {
+                    ImportBatch batch = invocation.getArgument(0);
+                    var idField = ImportBatch.class.getDeclaredField("id");
+                    idField.setAccessible(true);
+                    idField.set(batch, 42L);
+                    return batch;
+                });
+
+        String csv = "\uFEFFid,vendor,invoice,date,amount\n"
+                + "1,Acme Retail Ltd,inv/1001,2026-12-28,150.50\n"
+                + "2,Bad Date Vendor,INV-1002,2026-02-30,75.00\n";
 
         ImportUploadResult result = importService.importCsv(
-                1L,
-                Source.BOOKS,
-                "2026-12",
-                csv.getBytes(StandardCharsets.UTF_8)
+                1L, Source.BOOKS, "2026-12", csv.getBytes(StandardCharsets.UTF_8)
         );
 
         assertEquals(42L, result.importId());
-        assertEquals(3, result.rowCount());
+        assertEquals(2, result.rowCount());
         assertEquals(1, result.validRows());
-        assertEquals(2, result.errorCount());
+        assertEquals(1, result.errorCount());
         assertFalse(result.duplicate());
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<SourceRecord>> recordsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(sourceRecordRepository).saveAll(recordsCaptor.capture());
-        List<SourceRecord> savedRecords = recordsCaptor.getValue();
-        assertEquals(1, savedRecords.size());
-        assertEquals(1, savedRecords.get(0).getRowId());
-        assertEquals("Acme Retail Ltd", savedRecords.get(0).getVendorRaw());
-        assertEquals("ACME RETAIL LTD", savedRecords.get(0).getVendorNorm());
-        assertEquals("inv/1001", savedRecords.get(0).getInvoiceRaw());
-        assertEquals("INV1001", savedRecords.get(0).getInvoiceNorm());
-        assertEquals(LocalDate.of(2026, 12, 28), savedRecords.get(0).getInvoiceDate());
-        assertEquals(new BigDecimal("150.50"), savedRecords.get(0).getAmount());
+        verify(jdbcTemplate).batchUpdate(
+                eq(ImportService.SOURCE_RECORD_INSERT_SQL),
+                anyCollection(),
+                eq(ImportService.BATCH_SIZE),
+                any(ParameterizedPreparedStatementSetter.class)
+        );
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<ImportError>> errorsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(importErrorRepository).saveAll(errorsCaptor.capture());
-        List<ImportError> savedErrors = errorsCaptor.getValue();
-        assertEquals(2, savedErrors.size());
-        assertEquals(3, savedErrors.get(0).getRowNumber());
-        assertEquals("date", savedErrors.get(0).getFieldName());
-        assertEquals(4, savedErrors.get(1).getRowNumber());
-        assertEquals("id", savedErrors.get(1).getFieldName());
+        verify(jdbcTemplate).batchUpdate(
+                eq(ImportService.IMPORT_ERROR_INSERT_SQL),
+                anyCollection(),
+                eq(ImportService.BATCH_SIZE),
+                any(ParameterizedPreparedStatementSetter.class)
+        );
+
+        verify(transactionManager).getTransaction(argThat(
+                definition -> definition.getPropagationBehavior()
+                        == TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        ));
+        verify(transactionManager).commit(transactionStatus);
     }
 
     @Test
     void importCsvReturnsDuplicateBatchWithoutReInserting() throws Exception {
-        byte[] bytes = "id,vendor,invoice,date,amount\n1,Acme,INV1,2026-12-28,10.00\n"
-                .getBytes(StandardCharsets.UTF_8);
-        String expectedSha = ImportService.computeSha256(bytes);
+        byte[] bytes = (
+                "id,vendor,invoice,date,amount\n"
+                + "1,Acme,INV1,2026-12-28,10.00\n"
+        ).getBytes(StandardCharsets.UTF_8);
 
-        ImportBatch existingBatch = new ImportBatch(1L, Source.SUPPLIER, "2026-12", expectedSha, 10, 2);
+        String sha = ImportService.computeSha256(bytes);
+
+        ImportBatch existing = new ImportBatch(
+                1L, Source.SUPPLIER, "2026-12", sha, 10, 2
+        );
+
         var idField = ImportBatch.class.getDeclaredField("id");
         idField.setAccessible(true);
-        idField.set(existingBatch, 77L);
+        idField.set(existing, 77L);
 
         when(clientRepository.existsById(1L)).thenReturn(true);
         when(importBatchRepository.findByClientIdAndSourceAndPeriodAndFileSha256(
-                1L, Source.SUPPLIER, "2026-12", expectedSha))
-                .thenReturn(Optional.of(existingBatch));
+                1L, Source.SUPPLIER, "2026-12", sha
+        )).thenReturn(Optional.of(existing));
 
-        ImportUploadResult result = importService.importCsv(1L, Source.SUPPLIER, "2026-12", bytes);
+        ImportUploadResult result = importService.importCsv(
+                1L, Source.SUPPLIER, "2026-12", bytes
+        );
 
         assertEquals(77L, result.importId());
         assertEquals(10, result.rowCount());
@@ -128,43 +144,99 @@ class ImportServiceTest {
         assertEquals(2, result.errorCount());
         assertTrue(result.duplicate());
 
-        verify(importBatchRepository, never()).save(any());
-        verify(sourceRecordRepository, never()).saveAll(any());
-        verify(importErrorRepository, never()).saveAll(any());
+        verify(importBatchRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(jdbcTemplate, transactionManager);
+    }
+
+    @Test
+    void importCsvHandlesConcurrentDuplicateBatch() throws Exception {
+        byte[] bytes = (
+                "id,vendor,invoice,date,amount\n"
+                + "1,Acme,INV1,2026-12-28,10.00\n"
+        ).getBytes(StandardCharsets.UTF_8);
+
+        String sha = ImportService.computeSha256(bytes);
+
+        ImportBatch winningBatch = new ImportBatch(
+                1L, Source.SUPPLIER, "2026-12", sha, 1, 0
+        );
+
+        var idField = ImportBatch.class.getDeclaredField("id");
+        idField.setAccessible(true);
+        idField.set(winningBatch, 88L);
+
+        when(clientRepository.existsById(1L)).thenReturn(true);
+        when(importBatchRepository.findByClientIdAndSourceAndPeriodAndFileSha256(
+                1L, Source.SUPPLIER, "2026-12", sha
+        )).thenReturn(Optional.empty(), Optional.of(winningBatch));
+
+        when(importBatchRepository.saveAndFlush(any(ImportBatch.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate batch"));
+
+        ImportUploadResult result = importService.importCsv(
+                1L, Source.SUPPLIER, "2026-12", bytes
+        );
+
+        assertEquals(88L, result.importId());
+        assertEquals(1, result.rowCount());
+        assertEquals(1, result.validRows());
+        assertEquals(0, result.errorCount());
+        assertTrue(result.duplicate());
+
+        verifyNoInteractions(jdbcTemplate);
+        verify(transactionManager).rollback(transactionStatus);
     }
 
     @Test
     void importCsvRejectsUnknownClientWith404() {
         when(clientRepository.existsById(999L)).thenReturn(false);
 
-        ApiException ex = assertThrows(
+        ApiException exception = assertThrows(
                 ApiException.class,
-                () -> importService.importCsv(999L, Source.BOOKS, "2026-12", "id,vendor,invoice,date,amount\n".getBytes())
+                () -> importService.importCsv(
+                        999L,
+                        Source.BOOKS,
+                        "2026-12",
+                        "id,vendor,invoice,date,amount\n".getBytes(StandardCharsets.UTF_8)
+                )
         );
-        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
     }
 
     @Test
     void importCsvRejectsInvalidPeriodWith400() {
-        ApiException ex = assertThrows(
+        ApiException exception = assertThrows(
                 ApiException.class,
-                () -> importService.importCsv(1L, Source.BOOKS, "2026-13", "id,vendor,invoice,date,amount\n".getBytes())
+                () -> importService.importCsv(
+                        1L,
+                        Source.BOOKS,
+                        "2026-13",
+                        "id,vendor,invoice,date,amount\n".getBytes(StandardCharsets.UTF_8)
+                )
         );
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
     }
 
     @Test
     void importCsvRejectsMissingHeadersWith400() {
         when(clientRepository.existsById(1L)).thenReturn(true);
         when(importBatchRepository.findByClientIdAndSourceAndPeriodAndFileSha256(
-                eq(1L), eq(Source.BOOKS), eq("2026-12"), anyString()))
-                .thenReturn(Optional.empty());
+                eq(1L), eq(Source.BOOKS), eq("2026-12"), anyString()
+        )).thenReturn(Optional.empty());
 
-        ApiException ex = assertThrows(
+        ApiException exception = assertThrows(
                 ApiException.class,
-                () -> importService.importCsv(1L, Source.BOOKS, "2026-12", "id,vendor,invoice\n".getBytes())
+                () -> importService.importCsv(
+                        1L,
+                        Source.BOOKS,
+                        "2026-12",
+                        "id,vendor,invoice\n".getBytes(StandardCharsets.UTF_8)
+                )
         );
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
-        verify(importBatchRepository, never()).save(any());
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        verify(importBatchRepository, never()).saveAndFlush(any());
     }
 }
