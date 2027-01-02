@@ -1,4 +1,4 @@
-package com.deltrix.common;
+package com.deltrix.config;
 
 import java.time.Instant;
 
