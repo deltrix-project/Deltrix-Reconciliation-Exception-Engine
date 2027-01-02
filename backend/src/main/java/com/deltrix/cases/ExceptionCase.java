@@ -19,24 +19,24 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "exceptions")
 public class ExceptionCase {
-        @Id
+    @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "client_id", nullable = false)
     private Long clientId;
 
-    @Column(name = "first_period", nullable = false, length = 7)
+    @Column(name = "first_period", nullable = false, length = 7, columnDefinition = "CHAR(7)")
     private String firstPeriod;
 
-        @Enumerated(EnumType.STRING)
+    @Enumerated(EnumType.STRING)
     @Column(name = "cause", nullable = false, length = 30)
     private ExceptionCause cause;
 
     @Column(name = "value_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal valueAmount;
 
-        @Enumerated(EnumType.STRING)
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private CaseStatus status;
 
@@ -132,5 +132,4 @@ public class ExceptionCase {
     public void setVersion(Integer version) {
         this.version = version;
     }
-
 }
