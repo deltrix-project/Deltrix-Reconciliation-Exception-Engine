@@ -8,7 +8,7 @@ import AiCopilotCard from "../components/AiCopilotCard";
 // BLOCK 1: Display helpers
 
 function formatAmount(value) {
-  if (value == null) return "—";
+  if (value == null) return "-";
 
   return Number(value).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
@@ -20,6 +20,93 @@ function formatScore(score) {
   if (score == null) return "Not available";
 
   return `${(Number(score) * 100).toFixed(2)}%`;
+}
+
+// BLOCK 1A: Safely parse matching signals
+
+function parseSignals(signals) {
+  if (!signals) {
+    return {};
+  }
+
+  if (typeof signals === "string") {
+    try {
+      const parsed = JSON.parse(signals);
+
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  return typeof signals === "object" ? signals : {};
+}
+
+// BLOCK 1B: Read backend contradiction evidence
+
+function getContradictionEvidence(pair) {
+  const signals = parseSignals(pair.signals);
+
+  const featureSignals = parseSignals(signals.featureSignals);
+
+  const contradictionTriggered =
+    signals.contradictionTriggered === true ||
+    featureSignals.contradictionTriggered === true;
+
+  const reasons = typeof pair.reasons === "string" ? pair.reasons : "";
+
+  const hasWarning = reasons.toUpperCase().includes("CONTRADICTION_WARNING");
+
+  const contradictionReason =
+    featureSignals.contradictionReason || signals.contradictionReason || "";
+
+  return {
+    triggered: contradictionTriggered || hasWarning,
+    reason: typeof contradictionReason === "string" ? contradictionReason : "",
+  };
+}
+
+// BLOCK 1C: Contradiction warning banner
+
+function ContradictionWarning({ pair }) {
+  const contradiction = getContradictionEvidence(pair);
+
+  if (!contradiction.triggered) {
+    return null;
+  }
+
+  return (
+    <section
+      role="alert"
+      style={{
+        border: "1px solid #d97706",
+        borderLeft: "5px solid #d97706",
+        borderRadius: "8px",
+        backgroundColor: "#d9770614",
+        padding: "16px",
+        margin: "20px 0",
+      }}
+    >
+      <h3
+        style={{
+          color: "#d97706",
+          marginTop: 0,
+        }}
+      >
+        CONTRADICTION WARNING
+      </h3>
+
+      <p>
+        {contradiction.reason ||
+          "The backend contradiction guardrail has flagged this pair for manual review."}
+      </p>
+
+      <p style={{ fontSize: "13px" }}>
+        High model confidence does not override contradictory evidence. Inspect
+        both records before accepting or rejecting this match.
+      </p>
+    </section>
+  );
 }
 
 // BLOCK 2: Original invoice evidence
@@ -65,6 +152,7 @@ function RecordCard({ title, record }) {
 
 function ReviewPair({ pair, saving, onDecision }) {
   const [note, setNote] = useState("");
+
   const [validationError, setValidationError] = useState("");
 
   // BLOCK 4: Validate decision
@@ -122,8 +210,12 @@ function ReviewPair({ pair, saving, onDecision }) {
 
         <p>Match confidence: {formatScore(pair.score)}</p>
 
-        <p>Model: {pair.modelVersion || "—"}</p>
+        <p>Model: {pair.modelVersion || "-"}</p>
       </header>
+
+      {/* BLOCK 6A: Contradiction guardrail warning */}
+
+      <ContradictionWarning pair={pair} />
 
       {/* BLOCK 7: Books versus supplier records */}
 
@@ -507,11 +599,11 @@ function RunSelector({ clientId, onBusyChange, busy }) {
           {result.runs.map((run) => (
             <option key={run.reconciliationId} value={run.reconciliationId}>
               #{run.reconciliationId}
-              {" — "}
+              {" - "}
               {run.clientName}
-              {" — "}
+              {" - "}
               {run.period}
-              {" — "}
+              {" - "}
               {run.mode}
             </option>
           ))}
@@ -536,6 +628,7 @@ function RunSelector({ clientId, onBusyChange, busy }) {
 export default function ReviewQueuePage() {
   const [clients, setClients] = useState([]);
   const [clientId, setClientId] = useState("");
+
   const [clientError, setClientError] = useState("");
 
   const [busy, setBusy] = useState(false);
