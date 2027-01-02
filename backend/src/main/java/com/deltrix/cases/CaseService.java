@@ -1,19 +1,38 @@
 
 package com.deltrix.cases;
 
-package com.deltrix.cases;
-
 import com.deltrix.config.ApiException;
 import com.deltrix.common.CaseStatus;
 import com.deltrix.common.CaseEventType;
 import com.deltrix.common.UserRole;
+
+import com.deltrix.imports.SourceRecord;
 import com.deltrix.imports.SourceRecordRepository;
 import com.deltrix.security.UserPrincipal;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.persistence.EntityManager;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 @Service
 public class CaseService {
 
-    // BLOCK 1: Dependencies
+    // BLOCK 1: Repository dependencies
 
     private final ExceptionCaseRepository caseRepository;
     private final CaseEventRepository eventRepository;
@@ -210,7 +229,6 @@ public class CaseService {
     }
 
     // BLOCK 11: Transactional case update
-    // Internal operation; not the final REST response.
 
     @Transactional
     public ExceptionCase updateCase(
@@ -303,11 +321,295 @@ public class CaseService {
                 actor.getId(),
                 request.note());
 
+        return toEventResponse(saved);
+    }
+
+    // BLOCK 13: Repository filtering
+
+    private List<ExceptionCase> filterCases(
+            CaseStatus status,
+            Long clientId) {
+
+        if (clientId != null && status != null) {
+
+            return caseRepository.findByClientIdAndStatus(
+                    clientId, status);
+        }
+
+        if (clientId != null) {
+            return caseRepository.findByClientId(clientId);
+        }
+
+        if (status != null) {
+            return caseRepository.findByStatus(status);
+        }
+
+        return caseRepository.findAll();
+    }
+
+    // BLOCK 14: Source record retrieval
+
+    private SourceRecord requireSourceRecord(Long recordId) {
+
+        return sourceRecordRepository.findById(recordId)
+                .orElseThrow(() ->
+                        ApiException.notFound(
+                                "Source record not found: " + recordId));
+    }
+
+    // BLOCK 15: Chronological audit timeline
+
+    private List<CaseEvent> loadEvents(Long caseId) {
+
+        return eventRepository
+                .findByExceptionIdOrderByCreatedAtAscIdAsc(caseId);
+    }
+
+    // BLOCK 16: Calculate exception lifecycle age
+
+    private int calculateAgeDays(
+            ExceptionCase c,
+            List<CaseEvent> events,
+            LocalDate today) {
+
+        LocalDate createdDate = events.stream()
+
+                .filter(event ->
+                        event.getEventType()
+                                == CaseEventType.CREATED)
+
+                .filter(event ->
+                        event.getCreatedAt() != null)
+
+                .map(event ->
+                        event.getCreatedAt().toLocalDate())
+
+                .min(LocalDate::compareTo)
+
+                .orElseGet(() ->
+                        YearMonth.parse(c.getFirstPeriod())
+                                .atDay(1));
+
+        long ageDays = ChronoUnit.DAYS.between(
+                createdDate, today);
+
+        return Math.toIntExact(
+                Math.max(0L, ageDays));
+    }
+
+    // BLOCK 17: Priority calculation
+
+    private BigDecimal calculatePriority(
+            ExceptionCase c,
+            int ageDays,
+            LocalDate today) {
+
+        return CasePriority.calculate(
+                        c.getValueAmount(),
+                        ageDays,
+                        c.getDueDate(),
+                        today)
+
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    // BLOCK 18: Detect closure proposal
+
+    private boolean hasClosureProposal(
+            List<CaseEvent> events) {
+
+        return events.stream().anyMatch(event ->
+                event.getEventType()
+                        == CaseEventType.CLOSURE_PROPOSED);
+    }
+
+    // BLOCK 19: Worklist response mapping
+
+    private CaseDtos.CaseListResponse toListResponse(
+            ExceptionCase c,
+            LocalDate today) {
+
+        SourceRecord record =
+                requireSourceRecord(c.getRecordId());
+
+        List<CaseEvent> events =
+                loadEvents(c.getId());
+
+        int ageDays =
+                calculateAgeDays(c, events, today);
+
+        BigDecimal priorityScore =
+                calculatePriority(c, ageDays, today);
+
+        boolean closureProposed =
+                hasClosureProposal(events);
+
+        return new CaseDtos.CaseListResponse(
+                c.getId(),
+                record.getVendorRaw(),
+                record.getInvoiceRaw(),
+                c.getValueAmount(),
+                ageDays,
+                c.getStatus(),
+                c.getDueDate(),
+                c.getOwnerId(),
+                c.getCause(),
+                CaseGuidance.nextStep(c, closureProposed),
+                priorityScore);
+    }
+
+    // BLOCK 20: Sorting strategy
+
+    private Comparator<CaseDtos.CaseListResponse>
+            selectComparator(String sort) {
+
+        String sortBy = sort == null || sort.isBlank()
+                ? "priority"
+                : sort.trim().toLowerCase(Locale.ROOT);
+
+        Comparator<CaseDtos.CaseListResponse> comparator =
+                switch (sortBy) {
+
+                    case "priority" ->
+                            Comparator.comparing(
+                                    CaseDtos.CaseListResponse::priorityScore)
+                                    .reversed();
+
+                    case "duedate", "due_date" ->
+                            Comparator.comparing(
+                                    CaseDtos.CaseListResponse::dueDate,
+                                    Comparator.nullsLast(
+                                            Comparator.naturalOrder()));
+
+                    case "age" ->
+                            Comparator.comparingInt(
+                                    CaseDtos.CaseListResponse::ageDays)
+                                    .reversed();
+
+                    default ->
+                            throw ApiException.badRequest(
+                                    "Invalid case sort: " + sort);
+                };
+
+        return comparator.thenComparing(
+                CaseDtos.CaseListResponse::caseId);
+    }
+
+    // BLOCK 21: Public case listing
+
+    @Transactional(readOnly = true)
+    public List<CaseDtos.CaseListResponse> listCases(
+            CaseStatus status,
+            String sort,
+            Long clientId) {
+
+        Comparator<CaseDtos.CaseListResponse> comparator =
+                selectComparator(sort);
+
+        LocalDate today = LocalDate.now();
+
+        List<ExceptionCase> cases =
+                filterCases(status, clientId);
+
+        List<CaseDtos.CaseListResponse> responses =
+                new ArrayList<>();
+
+        for (ExceptionCase c : cases) {
+
+            responses.add(
+                    toListResponse(c, today));
+        }
+
+        responses.sort(comparator);
+
+        return responses;
+    }
+
+    // BLOCK 22: Source record response mapping
+
+    private CaseDtos.SourceRecordResponse toRecordResponse(
+            SourceRecord record) {
+
+        return new CaseDtos.SourceRecordResponse(
+                record.getId(),
+                record.getVendorRaw(),
+                record.getInvoiceRaw(),
+                record.getInvoiceDate(),
+                record.getAmount());
+    }
+
+    // BLOCK 23: Audit event response mapping
+
+    private CaseDtos.CaseEventResponse toEventResponse(
+            CaseEvent event) {
+
         return new CaseDtos.CaseEventResponse(
-                saved.getId(),
-                saved.getEventType(),
-                saved.getActorId(),
-                saved.getNote(),
-                saved.getCreatedAt());
+                event.getId(),
+                event.getEventType(),
+                event.getActorId(),
+                event.getNote(),
+                event.getCreatedAt());
+    }
+
+    // BLOCK 24: Complete case detail response
+
+    @Transactional(readOnly = true)
+    public CaseDtos.CaseDetailResponse getCase(Long caseId) {
+
+        ExceptionCase c = requireCase(caseId);
+
+        SourceRecord record =
+                requireSourceRecord(c.getRecordId());
+
+        List<CaseEvent> events =
+                loadEvents(c.getId());
+
+        LocalDate today = LocalDate.now();
+
+        int ageDays =
+                calculateAgeDays(c, events, today);
+
+        BigDecimal priorityScore =
+                calculatePriority(c, ageDays, today);
+
+        boolean closureProposed =
+                hasClosureProposal(events);
+
+        List<CaseDtos.CaseEventResponse> eventResponses =
+                events.stream()
+                        .map(this::toEventResponse)
+                        .toList();
+
+        return new CaseDtos.CaseDetailResponse(
+                c.getId(),
+                c.getClientId(),
+                c.getFirstPeriod(),
+                record.getVendorRaw(),
+                record.getInvoiceRaw(),
+                c.getValueAmount(),
+                ageDays,
+                c.getStatus(),
+                c.getDueDate(),
+                c.getOwnerId(),
+                c.getCause(),
+                CaseGuidance.nextStep(c, closureProposed),
+                CaseGuidance.explanation(c, closureProposed),
+                c.getVersion(),
+                priorityScore,
+                toRecordResponse(record),
+                eventResponses);
+    }
+
+    // BLOCK 25: Contract-compliant PATCH response
+
+    @Transactional
+    public CaseDtos.CaseDetailResponse patchCase(
+            Long caseId,
+            CaseDtos.PatchCaseRequest request,
+            UserPrincipal actor) {
+
+        updateCase(caseId, request, actor);
+
+        return getCase(caseId);
     }
 }
