@@ -1,5 +1,5 @@
-import { Link, Outlet, useNavigate } from 'react-router-dom';
-import { useAuthContext } from '../hooks/AuthContext';
+import { Link, Outlet, useNavigate } from "react-router-dom";
+import { useAuthContext } from "../hooks/AuthContext";
 
 export default function Layout() {
   const { role, logout } = useAuthContext();
@@ -7,7 +7,7 @@ export default function Layout() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate("/login");
   };
 
   return (
@@ -20,9 +20,10 @@ export default function Layout() {
         <nav className="app-nav">
           <Link to="/">Dashboard</Link>
 
-          {role === 'ADMIN' && (
-            <Link to="/admin/users">User Management</Link>
-          )}
+          {/* Slice 3: Exception Worklist */}
+          <Link to="/worklist">Worklist</Link>
+
+          {role === "ADMIN" && <Link to="/admin/users">User Management</Link>}
         </nav>
 
         <div className="app-user">
