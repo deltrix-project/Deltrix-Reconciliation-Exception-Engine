@@ -1,0 +1,477 @@
+DELTRIX — SLICE 3 (YUGAL/FRONTEND)
+COMPREHENSIVE COLLABORATION HANDOFF & PENDING-WORK REPORT
+As of: 29 December 2026
+Working branch: yugal/frontend
+Integration target: main (weekend PR only; never push directly to main)
+
+======================================================================
+1. PURPOSE AND CURRENT POSITION
+======================================================================
+
+This handoff records Slice 3 progress from Day 1 through the latest
+verified checkpoint. It is intended for Yugal, Gemini, and the team so
+that completed work, unverified work, cross-slice dependencies, blockers,
+and ownership are explicit.
+
+Slice 3 ownership:
+- Owner: Yugal
+- Branch: yugal/frontend
+- Scope: Exceptions workflow, review UI, carry-over, Vendors and Import
+  Errors pages, and Slice 3 pair-decision wiring.
+- All changes must be authored from scratch against CONTRACTS.md.
+- Do not edit ml/, InsightsService, or another teammate's slice.
+- Do not push directly to main. Integration is through a weekend PR,
+  reviewed/merged by the Gatekeeper (Anant), with test/UI proof.
+
+CURRENT VERIFIED POSITION:
+- Current branch was previously confirmed as yugal/frontend.
+- Latest commit hash shown in the user's terminal transcript:
+  b4893c9 feat(cases): add exception entities and audit model
+- That commit contains 5 files and 255 insertions (as shown in the
+  latest transcript). Earlier commit hashes may have been amended; use
+  `git log -1 --oneline` as the final authority.
+- `git status --short` was empty after that commit.
+- `git diff --cached --check` produced no whitespace warnings.
+- Maven compile succeeded for the entity/enum sources:
+  `.\mvnw.cmd -DskipTests compile`
+  The later run reported BUILD SUCCESS and "Nothing to compile".
+- The current transcript does NOT prove that the branch has been pushed
+  to GitHub. A local commit is not the same as a remote push.
+- The next repository file, ExceptionCaseRepository.java, was proposed
+  as the next incremental task, but there is no user confirmation or
+  terminal evidence in the latest checkpoint that it has been created
+  and compiled. Treat it as NOT YET VERIFIED.
+
+======================================================================
+2. DAY-BY-DAY PROGRESS
+======================================================================
+
+DAY 1 — DB SCHEMA & BRANCH GUARD
+Planned focus:
+- Confirm branch ownership and database schema/migration baseline.
+- Planned task sheet originally lists V6__exceptions_and_case_events.sql.
+
+Observed facts / outcome:
+- User confirmed Docker setup and migrations were already done and
+  explicitly asked not to spend time on migration work.
+- Workspace migration inventory reported:
+  V1__init.sql
+  V2__seed_defaults.sql
+  V3__import_errors_and_decision_note.sql
+  V4__roles_active_and_model_choice.sql
+  V5__run_unmatched_count.sql
+- User searched V1__init.sql and confirmed it already contains
+  `CREATE TABLE exceptions` and `CREATE TABLE case_events`.
+- CONTRACTS.md also documents both tables as part of V1, while the
+  Slice 3 workflow/masterplan assign them to V6. This is a documentation
+  / ownership-history discrepancy. Do not create V6 or edit V1-V5 based
+  only on the older task-sheet row.
+- User confirmed branch `yugal/frontend`.
+- Treat migration coding as intentionally deferred/not part of current
+  implementation work. The existing DB/schema baseline was inspected,
+  but a clean-database Flyway + Hibernate validation gate has not been
+  recorded in this handoff.
+
+Ownership / pending clarification:
+- Yugal: keep Slice 3 work on yugal/frontend; do not modify migrations.
+- Gatekeeper Anant: resolve the V1-versus-V6 ownership/documentation
+  discrepancy before any future migration change is considered.
+- No V6 migration should be added by Yugal unless Anant explicitly
+  assigns a new migration version and confirms the contract.
+
+DAY 2 — ENTITIES & AUDIT MODEL
+Planned focus:
+- Create ExceptionCase.java and CaseEvent.java and align enum values
+  with CONTRACTS.md.
+
+Files reported created:
+- backend/src/main/java/com/deltrix/cases/ExceptionCase.java
+- backend/src/main/java/com/deltrix/cases/CaseEvent.java
+- backend/src/main/java/com/deltrix/common/CaseStatus.java
+- backend/src/main/java/com/deltrix/common/ExceptionCause.java
+- backend/src/main/java/com/deltrix/common/CaseEventType.java
+
+Implementation details verified in the working session:
+- ExceptionCase maps to `exceptions`.
+- CaseEvent maps to `case_events`.
+- ExceptionCase uses BigDecimal for valueAmount and Integer @Version
+  for optimistic locking.
+- CaseEvent.createdAt is configured insertable=false/updatable=false
+  so the database DEFAULT CURRENT_TIMESTAMP supplies its value.
+- Enum values were checked against CONTRACTS.md.
+- Correct Java package is `com.deltrix.cases` / `com.deltrix.common`,
+  not `main.java.com.deltrix...`.
+
+Verification:
+- Maven compile succeeded (BUILD SUCCESS).
+- `git diff --cached --check` was clean after whitespace cleanup.
+- Commit shown in latest transcript:
+  `b4893c9 feat(cases): add exception entities and audit model`
+- Five files, 255 insertions, as reported by the latest transcript.
+- Working tree was reported clean after commit.
+
+Status: COMPLETE for the entity/enum baseline, based on the above
+compile and commit evidence.
+
+DAY 3 — CASE CREATION & PRIORITY
+Planned files:
+- CaseCreationPort.java
+- CaseService.java
+
+Planned behavior from SLICE-3-WORKFLOW-UI.md:
+- Implement createCasesForReconciliation(...) and
+  createCasesForRejectedPair(MatchPair).
+- Create OPEN cases with version 0, BigDecimal valueAmount, SLA dueDate,
+  and a CREATED event.
+- Deterministic fallback causes: AMOUNT_GAP,
+  MISSING_IN_SUPPLIER_DATA, MISSING_IN_BOOKS.
+- Cause enrichment only when probability >= 0.45 and cause != UNKNOWN.
+- Priority formula:
+  valueAmount * (1 + ageDays / 30) * deadlineFactor
+  where deadlineFactor is 2.0 when overdue, 1.5 when due within 3 days,
+  otherwise 1.0.
+- Due dates use settings.due_days_by_cause / due_days_default.
+
+Status:
+- CaseCreationPort.java and CaseService.java have NOT been reported as
+  created or verified in the latest checkpoint.
+- Implementation is blocked at the interface boundary until the actual
+  Slice 2 types and port contract are available/confirmed.
+
+Why blocked:
+- `SourceRecordRepository.java` and `MatchPair.java` were not found in
+  the user's actual workspace at the expected paths.
+- Actual package listing under backend/src/main/java/com/deltrix showed
+  only `cases` and `common`; no `imports` or `matching` package was
+  present at that checkpoint.
+- The reference repo tree is only a scaffold/reference and must not be
+  treated as proof that those source files exist in the active branch.
+- The Slice 3 workflow names the required interface behavior but does
+  not fully settle all concrete method parameter types in the active
+  workspace. Do not invent placeholder domain types or package paths.
+
+Who owns the unblock:
+- Neha (Slice 2, neha/backend): deliver/merge the actual
+  `SourceRecord`, `SourceRecordRepository`, `MatchPair`, and related
+  ingestion/reconciliation contracts/types needed by Slice 3.
+- Anant (Gatekeeper): clarify/approve the exact cross-slice port method
+  signatures if the available code and CONTRACTS.md do not resolve them.
+- Yugal: implement CaseCreationPort and CaseService once those exact
+  types/signatures are confirmed. Do not edit Neha's slice to create
+  missing dependencies.
+
+DAY 4 — REPOSITORIES & QUERIES
+Planned files:
+- ExceptionCaseRepository.java
+- CaseEventRepository.java
+
+Current status:
+- The minimal ExceptionCaseRepository declaration was proposed as the
+  next single-file exercise:
+  `public interface ExceptionCaseRepository extends
+   JpaRepository<ExceptionCase, Long> {}`
+- No subsequent user confirmation or compile evidence is present in
+  the latest checkpoint. Treat this file as NOT YET VERIFIED.
+- CaseEventRepository.java is also pending.
+- Do not invent custom query methods. Start with the contract-compatible
+  JpaRepository base only, then add methods only when backed by a
+  concrete service requirement and verified schema.
+
+Next incremental action:
+1. Create ExceptionCaseRepository.java.
+2. Compile backend.
+3. Confirm result before moving to CaseEventRepository.java.
+4. Create CaseEventRepository.java and compile again.
+5. Commit repository work separately after verification.
+
+DAY 5 — TRANSITIONS, RBAC & 409
+Planned files:
+- CaseService.java
+- CaseController.java
+- CaseDtos.java / CaseGuidance.java as required by the Slice 3 workflow.
+
+Status: NOT STARTED / NOT VERIFIED.
+
+Required contract behavior:
+- GET /api/cases
+- GET /api/cases/{id}
+- POST /api/cases/{id}/events
+- PATCH /api/cases/{id}
+- PATCH requires version and stale version returns 409.
+- PREPARER cannot resolve cases (403).
+- REVIEWER cannot resolve ESCALATED cases; ADMIN/MANAGER override.
+- Case event log is append-only; addEvent accepts NOTE only.
+- State transitions and mandatory notes must follow SLICE-3-WORKFLOW-UI.md
+  and CONTRACTS.md exactly.
+
+Dependencies:
+- Slice 1 (Karishma): users, roles/security, user options, common error
+  envelope and frontend shell.
+- Slice 2 (Neha): record/matching types and pair decision integration.
+- Slice 4 (Anant): settings service / settings values for SLA due dates
+  and other Slice 4-owned integrations.
+- Yugal owns the Slice 3 service/controller implementation once the
+  interfaces and upstream services exist.
+
+DAY 6 — CARRY-OVER & PAIR REJECT
+Planned file:
+- CarryOverService.java
+- Pair decision integration is also required.
+
+Status: NOT STARTED / NOT VERIFIED.
+
+Required behavior:
+- Inspect prior-period OPEN, INVESTIGATING and ESCALATED cases.
+- Match newer records using (vendorNorm, invoiceNorm) within
+  settings.match_tolerance.
+- Append CLOSURE_PROPOSED with actor_id NULL only if one does not
+  already exist for the exception.
+- Never automatically change the case status or close a case.
+- POST /api/pairs/{id}/decision accepts only REVIEW-zone decisions;
+  ADMIN/MANAGER/REVIEWER can decide; PREPARER receives 403.
+- REJECT creates a case through the agreed CaseCreationPort.
+
+Why potentially blocked:
+- Carry-over needs Slice 2 source record/reconciliation types and
+  Slice 4 settings.
+- Pair decision wiring is inside/adjacent to Slice 2's reconciliation
+  controller/service. Yugal must not take over or edit Neha's files
+  without an explicit agreed integration task.
+- Agree the seam with Neha and Anant before changing Slice 2-owned code.
+
+DAY 7–8 — REVIEW QUEUE, WORKLIST & CASE DETAIL UI
+Planned pages/components:
+- frontend/src/api/cases.js
+- frontend/src/hooks/useCases.js
+- frontend/src/hooks/useCaseDetail.js
+- frontend/src/pages/ReviewQueuePage.jsx
+- frontend/src/pages/WorklistPage.jsx
+- frontend/src/pages/CaseDetailPage.jsx
+- frontend/src/components/CaseTimeline.jsx
+- frontend/src/components/NoteForm.jsx
+- route/layout registration as agreed with Slice 1.
+
+Observed frontend inventory from the user's actual workspace:
+- frontend/src/components contained Badge.jsx, DegradedBanner.jsx,
+  ModelCardModal.jsx.
+- frontend/src/pages did not exist at the time of the inventory.
+- frontend/src/api did not exist at the time of the inventory.
+- This means the Slice 3 pages/API/hooks were not yet present in that
+  observed workspace. Recheck before implementation because the tree
+  may have changed since the inventory.
+
+Status: NOT STARTED / NOT VERIFIED.
+
+Why blocked / coordination:
+- React shell, authentication, protected routes and layout are Slice 1
+  dependencies (Karishma).
+- ReviewQueue needs Slice 2 reconciliation pair endpoints and decision
+  API.
+- Worklist and CaseDetail need Slice 3 backend APIs.
+- Route registration may touch shared AppRoutes/Layout files; coordinate
+  with Karishma to avoid overlapping ownership.
+- VendorsPage consumes Slice 4 GET /api/runs/{id}/insights.
+- ImportErrorsPage consumes Slice 2 GET /api/imports/{id}/errors.
+- Do not build fake live endpoints or claim live UI completion before
+  the upstream APIs exist. Mock-only work is not accepted as final proof.
+
+DAY 9 — INTEGRATION & ERROR STATES
+Planned:
+- Backend tests, reconciliation-to-case flow, carry-over behavior,
+  role/state rules, stale-version 409.
+- UI empty/error/outage states and live backend verification.
+
+Status: NOT STARTED / NOT VERIFIED.
+
+Dependencies:
+- Slice 2 and Slice 4 interfaces merged or available on an agreed
+  integration branch.
+- Slice 1 auth/RBAC and shared shell available.
+- Integration tests must not modify ML-owned code.
+
+DAY 10 — POLISH, PROOF & PR PREP
+Planned:
+- Diff review, tests, screenshots, terminal logs, PR handoff.
+
+Status: NOT STARTED / NOT VERIFIED.
+
+Required proof should include:
+- Maven test/build output.
+- Relevant integration test output.
+- Frontend lint/build output.
+- UI screenshots for review queue, worklist, case detail and conflict
+  handling when implemented.
+- Evidence of append-only CLOSURE_PROPOSED carry-over behavior.
+- Clean git status and branch/commit history.
+- Weekend PR to main; no direct main push.
+
+======================================================================
+3. CROSS-SLICE DEPENDENCY / OWNERSHIP REGISTER
+======================================================================
+
+A. Slice 1 — Karishma / karishma/database
+Owns:
+- users, clients, authentication, JWT/RBAC, ErrorResponse,
+  GlobalExceptionHandler, user options, React shell/router/layout,
+  LoginPage, ProtectedRoute, AdminUsersPage, DashboardPage.
+Needed by Yugal:
+- working auth and roles;
+- GET /api/users/options for assignee selection;
+- shared frontend shell and protected route registration;
+- agreed integration points for route/layout changes.
+Yugal action:
+- Request/consume the contract and coordinate before modifying shared
+  route/layout files. Do not implement Slice 1-owned services/pages.
+
+B. Slice 2 — Neha / neha/backend
+Owns:
+- import_batches, source_records, import_errors, reconciliation_runs,
+  match_pairs; ingestion and reconciliation services/controllers;
+  MatchPair and SourceRecord domain types; upload/results UI.
+Needed by Yugal:
+- SourceRecord and repository access;
+- MatchPair and pair repository/service contracts;
+- reconciliation leftover collections and rejected-pair callback seam;
+- GET /api/imports/{id}/errors;
+- GET /api/reconciliations/{id}/pairs?zone=REVIEW;
+- POST /api/pairs/{id}/decision and exact decision DTO.
+Yugal action:
+- Ask Neha for actual package paths/types and agreed port signatures.
+- Do not create substitute imports/matching packages or edit Slice 2
+  source files without an explicit ownership agreement.
+
+C. Slice 4 — Anant / anant/ml (Gatekeeper)
+Owns:
+- settings / SettingsService, InsightsService, AI bridge, frozen ml/,
+  DegradedBanner, ModelCardModal, AiCopilotCard and ThresholdSettings.
+Needed by Yugal:
+- settings access for due_days_default, due_days_by_cause,
+  match_tolerance;
+- GET /api/runs/{id}/insights for VendorsPage;
+- cause-classification seam / probability contract.
+Yugal action:
+- Consume approved interfaces only.
+- Never edit ml/ or InsightsService.
+- Ask Anant to resolve contract ambiguity and migration ownership
+  discrepancies.
+
+D. Slice 3 — Yugal / yugal/frontend
+Owns:
+- ExceptionCase, CaseEvent, case repositories, CaseService,
+  CaseGuidance, CaseDtos, CarryOverService, CaseController,
+  case API/hooks, ReviewQueuePage, WorklistPage, CaseDetailPage,
+  CaseTimeline, NoteForm, VendorsPage, ImportErrorsPage, and agreed
+  pair-decision integration seam.
+- Keep all changes on yugal/frontend.
+
+======================================================================
+4. IMPORTANT CONTRACT / DOCUMENTATION NOTES
+======================================================================
+
+- CONTRACTS.md is the technical source of truth for schema, names,
+  enums, REST paths, DTOs, role behavior and error envelopes.
+- There is a documentation discrepancy: CONTRACTS.md describes
+  exceptions and case_events in V1, while Slice 3 workflow/masterplan
+  allocate V6 to those tables. The actual workspace V1 was inspected
+  and contains both tables. No migration changes should be made until
+  Anant confirms the canonical merged migration ownership/version.
+- The user stated migrations are already done and asked to skip migration
+  work. Respect that instruction; do not ask Yugal to create V6.
+- Reference repo tree files are not proof of files in the active branch.
+  Always verify actual workspace paths.
+- Do not copy implementation code from v3 or quarantined reference
+  starter files.
+- Use BigDecimal for money and priority; do not use float/double.
+- Keep case_events append-only.
+- Carry-over must never silently close a case.
+- Keep optimistic locking with @Version and 409 behavior.
+- Do not invent missing source types, repository methods, endpoint paths,
+  DTO fields, or CaseGuidance wording.
+
+======================================================================
+5. IMMEDIATE NEXT STEPS
+======================================================================
+
+1. Finish the GitHub branch publication (not yet evidenced):
+   From the project root:
+     git status --short
+     git branch --show-current
+     git log -1 --oneline
+     git remote -v
+   Confirm branch is yugal/frontend and working tree is clean.
+   Then publish the branch:
+     git push -u origin yugal/frontend
+   If the remote name is not `origin`, use the actual remote shown by
+   `git remote -v`. If authentication or non-fast-forward errors occur,
+   stop and share the exact error; do not force-push.
+
+2. Add this handoff file to the repository:
+   - Replace/update the existing collab-with-gemini.txt with this report.
+   - Review it, then:
+       git add collab-with-gemini.txt
+       git diff --cached --check
+       git commit -m "docs: update Slice 3 collaboration handoff"
+       git push
+   - This second push publishes the handoff commit to the same branch.
+   - Do not push main.
+
+3. Resume implementation one file at a time:
+   - First create backend/src/main/java/com/deltrix/cases/
+     ExceptionCaseRepository.java with only the JpaRepository base.
+   - Compile using:
+       cd backend
+       .\mvnw.cmd -DskipTests compile
+       cd ..
+   - Confirm success before moving to CaseEventRepository.java.
+   - Then request exact Slice 2 types/port signature confirmation before
+     implementing CaseCreationPort and CaseService.
+
+4. Coordinate blockers:
+   - Neha: actual SourceRecord/MatchPair types, repositories, pair
+     decision endpoint and import-error endpoint availability.
+   - Karishma: auth/RBAC/user options/shared frontend shell and route
+     integration timing.
+   - Anant: confirm migration ownership discrepancy and approve exact
+     cross-slice interface signatures / settings / cause classification.
+
+======================================================================
+6. HANDOFF STATUS SUMMARY
+======================================================================
+
+COMPLETED WITH EVIDENCE:
+- Entity/enum baseline: ExceptionCase.java, CaseEvent.java,
+  CaseStatus.java, ExceptionCause.java, CaseEventType.java.
+- Maven compile succeeded.
+- Entity/audit model commit shown as b4893c9.
+- Git working tree was clean after that commit.
+
+NOT YET VERIFIED:
+- GitHub push of yugal/frontend.
+- Handoff report committed/pushed.
+- ExceptionCaseRepository.java.
+- CaseEventRepository.java.
+- CaseCreationPort.java and CaseService.java.
+- CaseGuidance / CaseDtos.
+- CaseController, CarryOverService, pair decision integration.
+- All Slice 3 React pages, API modules, hooks and timeline/note UI.
+- Backend tests, frontend lint/build, end-to-end UI proof and weekend PR.
+
+BLOCKED BY / OWNERSHIP:
+- SourceRecord and MatchPair concrete types / repository interfaces:
+  Slice 2 — Neha.
+- Pair decision and reconciliation integration seam:
+  Slice 2 — Neha, coordinated with Yugal.
+- SettingsService and cause-classification upstream contract:
+  Slice 4 — Anant.
+- Shared auth, user options, route shell/layout:
+  Slice 1 — Karishma.
+- Migration version discrepancy:
+  Gatekeeper Anant to resolve; Yugal does not change migrations.
+- Slice 3 implementation after dependencies are confirmed:
+  Yugal.
+
+FINAL REMINDER:
+This is a progress handoff, not a claim that Slice 3 is complete. Only
+the entity/audit model has the compile-and-commit evidence listed above.
+Keep unfinished items marked pending until their files, commands, tests
+or UI proof are actually observed.
