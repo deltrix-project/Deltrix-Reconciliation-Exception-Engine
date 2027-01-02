@@ -1,10 +1,12 @@
-
 package com.deltrix.cases;
 
 import com.deltrix.config.ApiException;
 import com.deltrix.common.CaseStatus;
 import com.deltrix.common.CaseEventType;
 import com.deltrix.common.UserRole;
+import com.deltrix.common.ExceptionCause;
+import com.deltrix.common.SettingsService;
+import com.deltrix.common.Source;
 
 import com.deltrix.imports.SourceRecord;
 import com.deltrix.imports.SourceRecordRepository;
@@ -21,6 +23,7 @@ import java.math.RoundingMode;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 
 import java.util.ArrayList;
@@ -611,5 +614,101 @@ public class CaseService {
         updateCase(caseId, request, actor);
 
         return getCase(caseId);
+    }
+
+    // BLOCK 26: Internal unmatched-record creation (not an HTTP endpoint)
+    // The reconciliation caller must supply a verified client/period,
+    // persisted record, and a current SettingsService.getSettings() snapshot.
+    @Transactional
+    public ExceptionCase createUnmatchedCase(
+            Long clientId,
+            String period,
+            SourceRecord record,
+            Source source,
+            BigDecimal valueAmount,
+            SettingsService.SettingsPayload settings) {
+
+        if (source == null) {
+            throw ApiException.badRequest("Source is required");
+        }
+
+        ExceptionCause cause = switch (source) {
+            case BOOKS -> ExceptionCause.MISSING_IN_SUPPLIER_DATA;
+            case SUPPLIER -> ExceptionCause.MISSING_IN_BOOKS;
+        };
+
+        return createOpenCase(clientId, period, record, cause,
+                valueAmount, settings, LocalDate.now());
+    }
+
+    // BLOCK 27: Shared creation and SLA calculation
+    // Called inside a transaction. Rejected-pair wiring will reuse this
+    // after its record selection and value semantics are confirmed.
+    private ExceptionCase createOpenCase(
+            Long clientId,
+            String period,
+            SourceRecord record,
+            ExceptionCause cause,
+            BigDecimal valueAmount,
+            SettingsService.SettingsPayload settings,
+            LocalDate today) {
+
+        if (clientId == null || clientId <= 0
+                || record == null || record.getId() == null) {
+            throw ApiException.badRequest(
+                    "A client and persisted source record are required");
+        }
+
+        if (period == null || !period.matches("[0-9]{4}-[0-9]{2}")) {
+            throw ApiException.badRequest("Period must be YYYY-MM");
+        }
+        try {
+            YearMonth.parse(period);
+        } catch (DateTimeParseException ex) {
+            throw ApiException.badRequest("Period must be YYYY-MM");
+        }
+
+        if (cause == null || valueAmount == null
+                || valueAmount.signum() < 0 || settings == null) {
+            throw ApiException.badRequest(
+                    "Cause, non-negative value and settings are required");
+        }
+
+        BigDecimal exactValue;
+        try {
+            exactValue = valueAmount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException ex) {
+            throw ApiException.badRequest("Exception value must fit scale 2");
+        }
+        if (exactValue.precision() > 15) {
+            throw ApiException.badRequest("Exception value exceeds DECIMAL(15,2)");
+        }
+
+        int dueDays = settings.dueDaysByCause() == null
+                ? settings.dueDaysDefault()
+                : settings.dueDaysByCause().getOrDefault(
+                        cause.name(), settings.dueDaysDefault());
+        if (dueDays < 1) {
+            throw new IllegalStateException("Invalid case SLA setting");
+        }
+
+        ExceptionCase c = new ExceptionCase();
+        c.setClientId(clientId);
+        c.setFirstPeriod(period);
+        c.setRecordId(record.getId());
+        c.setCause(cause);
+        c.setValueAmount(exactValue);
+        c.setStatus(CaseStatus.OPEN);
+        c.setOwnerId(null);
+        c.setDueDate(today.plusDays(dueDays));
+        // Leave @Version unset for a new entity; Hibernate initializes it to 0.
+
+        ExceptionCase saved = caseRepository.saveAndFlush(c);
+
+        // BLOCK 28: Append the system-created audit event atomically
+        appendEvent(saved.getId(), CaseEventType.CREATED, null,
+                "Exception created: " + cause.name());
+
+        return saved;
     }
 }
