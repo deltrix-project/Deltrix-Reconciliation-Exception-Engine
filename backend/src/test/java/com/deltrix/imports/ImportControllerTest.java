@@ -1,6 +1,6 @@
 package com.deltrix.imports;
 
-import com.deltrix.common.GlobalExceptionHandler;
+import com.deltrix.config.GlobalExceptionHandler;
 import com.deltrix.common.MethodSecurityConfiguration;
 import com.deltrix.common.Source;
 import org.junit.jupiter.api.Test;
