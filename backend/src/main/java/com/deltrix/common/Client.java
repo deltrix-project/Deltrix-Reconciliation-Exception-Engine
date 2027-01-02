@@ -1,6 +1,11 @@
 package com.deltrix.common;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "clients")
@@ -10,10 +15,14 @@ public class Client {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 120)
+    @Column(name = "name", nullable = false, length = 120)
     private String name;
 
-    public Client() {
+    protected Client() {
+    }
+
+    public Client(String name) {
+        this.name = name;
     }
 
     public Long getId() {
@@ -22,9 +31,5 @@ public class Client {
 
     public String getName() {
         return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
     }
 }
